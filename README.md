@@ -27,13 +27,14 @@ If Pi is already open, run `/reload`. Start with `/skill:poteto-mode` or `/skill
 | `harness/pstack/claude-code/plugin.json` | `harness/pstack/pi/plugin.json` |
 | `README.md`, `LICENSE`, `agents/`, `docs/guide/`, and `skills/` from `pstack/` | The same files from `pstack/` |
 | The adapter line in 23 skills | The same line in the same 23 skills, with Pi in place of Claude Code |
+| Claude Code install and setup passages in `README.md`, `docs/guide/01-setup.md`, and `skills/poteto-help/SKILL.md` | Pi install and setup passages in the same three places |
 | `pstack/docs/harness/claude-code.md` | [`pstack/docs/harness/pi.md`](pstack/docs/harness/pi.md), with the same sections and Cursor rows |
 | `harness/pstack/README.md` | `harness/pstack/README.md` |
 | `scripts/generate-pstack-harness-trees.mjs` | [`scripts/generate-pstack-harness-trees.mjs`](scripts/generate-pstack-harness-trees.mjs) |
 | `scripts/validate-plugins.mjs` | [`scripts/validate-plugins.mjs`](scripts/validate-plugins.mjs) |
 | `.github/workflows/validate-plugins.yml` | [`.github/workflows/validate-plugins.yml`](.github/workflows/validate-plugins.yml) |
 
-The generator reads upstream's `pstack/` from cursor/plugins at commit `c6a1d764`, which it checks by SHA-256. It fails if the Pi tree differs from upstream's Claude Code tree in anything other than the host's name, the adapter, and links to the Claude Code adapter. It also fails if the Pi adapter's headings and Cursor rows differ from the Claude Code adapter's.
+The generator reads upstream's `pstack/` from cursor/plugins at commit `c6a1d764`, which it checks by SHA-256. It fails if the Pi tree differs from upstream's Claude Code tree in anything other than the host's name, the adapter, the three install and setup passages, and links to the Claude Code adapter. It also fails if the Pi adapter's headings and Cursor rows differ from the Claude Code adapter's.
 
 ## Change the Pi tree
 

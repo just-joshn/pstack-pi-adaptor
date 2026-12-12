@@ -12,7 +12,7 @@ In a Cursor chat, run:
 
 Cursor confirms the plugin is installed.
 
-In Claude Code, run `/plugin marketplace add cursor/plugins`, then `/plugin install pstack@cursor-plugins`. Claude Code prefixes plugin commands, so each command in this guide takes a `pstack:` prefix there, such as `/pstack:setup-pstack`, which writes its model rule to `~/.claude/rules/pstack-models.md`. The [Claude Code adapter](https://github.com/cursor/plugins/blob/c6a1d764ee9eb0308ee099e17c04e566c76128b9/pstack/docs/harness/claude-code.md) covers the other differences.
+In Pi, run `pi install git:github.com/just-joshn/pstack-pi-adaptor`. Pi runs a skill as `/skill:<name>`, so each command in this guide is `/skill:<name>` there, such as `/skill:setup-pstack`, which writes its model rule to `~/.pi/agent/pstack-models.md`. The [Pi adapter](../harness/pi.md) covers the other differences.
 
 ## Pick your models
 

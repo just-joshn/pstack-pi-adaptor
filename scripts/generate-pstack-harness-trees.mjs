@@ -39,6 +39,47 @@ const UPSTREAM_NOTICE =
 	`In Claude Code, read [the Claude Code adapter](../../${UPSTREAM_ADAPTER}) once per session before you follow this skill. ` +
 	"It maps the Cursor names in pstack skills to Claude Code.";
 const NOTICE = UPSTREAM_NOTICE.replaceAll("Claude Code", "Pi").replace(UPSTREAM_ADAPTER, ADAPTER);
+const PACKAGE = "git:github.com/just-joshn/pstack-pi-adaptor";
+const INSTALL = `pi install ${PACKAGE}`;
+const REPOSITORY = "https://github.com/just-joshn/pstack-pi-adaptor";
+// Upstream writes Claude Code's install and setup notes into these shared passages. The Pi tree carries Pi's in their place.
+const HOST_TEXT = [
+	{
+		path: "README.md",
+		claude: /^in claude code:\n[\s\S]*?^claude code installs a generated copy[^\n]*\n/m,
+		pi: `in pi:
+
+\`\`\`bash
+${INSTALL}
+\`\`\`
+
+to update pstack, run \`pi update ${PACKAGE}\`.
+
+pi runs a skill as \`/skill:<name>\`, so \`/poteto-mode\` is \`/skill:poteto-mode\`. the [pi adapter](./${ADAPTER}) maps every other cursor name. in pi, \`/skill:setup-pstack\` writes your model choices to \`~/.pi/agent/pstack-models.md\`, and a step that needs a cursor-only feature, such as bugbot or automations, is skipped with a one-line note.
+
+pi installs a generated copy of pstack, including this readme and the guide, from [\`harness/pstack/pi/\`](${REPOSITORY}/tree/main/harness/pstack/pi) in [pstack-pi-adaptor](${REPOSITORY}). to change the pi copy, edit that repository's \`pstack/${ADAPTER}\` or generator, run \`${COMMAND}\` from its root, and commit the result. ci fails while the generated copy is out of date.
+`,
+	},
+	{
+		path: `${GUIDE}/01-setup.md`,
+		claude: /^In Claude Code, run [^\n]*\n/m,
+		pi: `In Pi, run \`${INSTALL}\`. Pi runs a skill as \`/skill:<name>\`, so each command in this guide is \`/skill:<name>\` there, such as \`/skill:setup-pstack\`, which writes its model rule to \`~/.pi/agent/pstack-models.md\`. The [Pi adapter](../harness/pi.md) covers the other differences.\n`,
+	},
+	{
+		path: "skills/poteto-help/SKILL.md",
+		claude: /^pstack is built for Cursor, and it also installs in Claude Code [^\n]*\n/m,
+		pi: `pstack is built for Cursor, and it also installs in Pi with \`${INSTALL}\`. There, each command runs as \`/skill:<name>\`, such as \`/skill:poteto-mode\`. The [Pi adapter](../../${ADAPTER}) maps the Cursor names, and a step that needs a Cursor-only feature, such as Bugbot or Automations, is skipped with a one-line note.\n`,
+	},
+];
+
+function hostText(path, text) {
+	for (const passage of HOST_TEXT.filter((passage) => passage.path === path)) {
+		if (text.match(new RegExp(passage.claude.source, "gm"))?.length !== 1)
+			throw new Error(`${path}: expected one Claude Code passage matching ${passage.claude}`);
+		text = text.replace(passage.claude, passage.pi);
+	}
+	return text;
+}
 const README = `# pstack harness tree
 
 This folder is generated from \`pstack/skills\`, \`pstack/agents\`, \`pstack/${GUIDE}\`, \`pstack/README.md\`, \`pstack/LICENSE\`, and \`pstack/plugin.json\` in [cursor/plugins@${COMMIT.slice(0, 7)}](${GITHUB}/tree/${COMMIT}/pstack), and from this repository's \`pstack/${ADAPTER}\`. Do not edit it by hand.
@@ -199,6 +240,8 @@ function render() {
 		join(PSTACK, "README.md"),
 	];
 	const files = new Map(copies.map((path) => [relative(PSTACK, path), file(path)]));
+	for (const { path } of HOST_TEXT)
+		files.get(path).bytes = Buffer.from(hostText(path, files.get(path).bytes.toString("utf8")));
 	for (const [skill, { wrap }] of classes) {
 		const path = `skills/${skill}/SKILL.md`;
 		const text = files.get(path).bytes.toString("utf8");
@@ -251,10 +294,12 @@ const pinned = (text) =>
 		.replaceAll(`${GITHUB}/blob/${COMMIT}/`, `${GITHUB}/blob/main/`)
 		.replaceAll(`${GITHUB}/tree/${COMMIT}/`, `${GITHUB}/tree/main/`);
 function port(path, text) {
-	return text.replace(UPSTREAM_NOTICE, NOTICE).replace(LINK, (link, href) => {
-		if (posix.join(posix.dirname(path), href.replace(/[#?].*/, "")) !== UPSTREAM_ADAPTER) return link;
-		return `](${GITHUB}/blob/main/pstack/${UPSTREAM_ADAPTER}${href.slice(href.search(/[#?]|$/))})`;
-	});
+	return hostText(path, text)
+		.replace(UPSTREAM_NOTICE, NOTICE)
+		.replace(LINK, (link, href) => {
+			if (posix.join(posix.dirname(path), href.replace(/[#?].*/, "")) !== UPSTREAM_ADAPTER) return link;
+			return `](${GITHUB}/blob/main/pstack/${UPSTREAM_ADAPTER}${href.slice(href.search(/[#?]|$/))})`;
+		});
 }
 const unported = [...new Set([...upstream.keys(), ...files.keys()])].sort().filter((path) => {
 	const [want, have] = [upstream.get(path), files.get(path)];
