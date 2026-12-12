@@ -41,6 +41,7 @@ The generator is upstream's `scripts/generate-pstack-harness-trees.mjs` with the
 - It writes the tree to `harness/pstack/pi/` with the Pi adapter, `docs/harness/pi.md`, and the Pi adapter line.
 - It replaces the Claude Code install and setup passages in pstack's `README.md`, `docs/guide/01-setup.md`, and `skills/poteto-help/SKILL.md` with Pi's. Upstream writes those passages into `pstack/` for the Claude Code tree, and this repository cannot edit `pstack/`. It fails if a passage stops matching.
 - It derives `package.json` from `plugin.json`, because Pi reads an npm manifest with a `pi` field where Claude Code reads `.claude-plugin/plugin.json`.
+- It keeps only the skill frontmatter fields that Pi's [skills docs](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md#write-portable-frontmatter) list: the Agent Skills fields and `disable-model-invocation`. Pi ignores other fields, such as Cursor's `icon`, `color`, and `paths`.
 - It fails if a skill would not load in Pi as intended: a missing description, a description over 1024 characters, a nested `SKILL.md`, or a loose Markdown file in `skills/`.
 
 Everything else is upstream's: which skills get the adapter line, the check that the adapter has a row for each Cursor name, the skill name rules, the link rewriting to GitHub `main`, the dangling-link check, and `--check`.

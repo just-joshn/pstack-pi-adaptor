@@ -99,6 +99,8 @@ const TERMS = [
 ];
 const ROUTE_KEY = "Run another pstack skill";
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+// The frontmatter fields Pi's skills docs list: the Agent Skills spec's fields and `disable-model-invocation`.
+const FIELDS = ["name", "description", "license", "compatibility", "metadata", "allowed-tools", "disable-model-invocation"];
 
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {
@@ -195,10 +197,18 @@ function render() {
   const line =
     `In Pi, read [the Pi adapter](../../${ADAPTER}) once per session before you follow this skill. ` +
     "It maps the Cursor names in pstack skills to Pi.";
+  // Pi ignores frontmatter keys outside FIELDS, such as Cursor's `icon`, `color`, and `paths`, so Pi's skills leave them out.
+  const keepFields = (frontmatter) =>
+    frontmatter
+      .split(/^(?=[^\s-])/m)
+      .filter((entry) => FIELDS.includes(entry.match(/^[^:]*/)[0]))
+      .join("");
   for (const [skill, { wrap }] of classes) {
     const path = `skills/${skill}/SKILL.md`;
-    const text = files.get(path).bytes.toString("utf8");
-    if (wrap) files.get(path).bytes = Buffer.from(text.replace(/^(# .*)\n+/m, `$1\n\n${line}\n\n`));
+    let text = files.get(path).bytes.toString("utf8");
+    text = text.replace(/^---\n([\s\S]*?\n)---\n/, (_, frontmatter) => `---\n${keepFields(frontmatter)}---\n`);
+    if (wrap) text = text.replace(/^(# .*)\n+/m, `$1\n\n${line}\n\n`);
+    files.get(path).bytes = Buffer.from(text);
   }
   files.set("LICENSE", file(join(PSTACK, "LICENSE")));
   // Claude Code reads plugin.json's format from .claude-plugin/plugin.json, so upstream copies plugin.json there. Pi reads
