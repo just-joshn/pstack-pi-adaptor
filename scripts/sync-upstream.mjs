@@ -1,69 +1,94 @@
 #!/usr/bin/env node
 
-// Vendor only pstack/ and cursor-team-kit/ from cursor/plugins at one commit, then regenerate the Pi tree.
-//   node scripts/sync-upstream.mjs [<commit>|main]   update upstream/ and harness/
-//   node scripts/sync-upstream.mjs --check           fail if upstream/ or harness/ is out of date
+// Copy only pstack/ and cursor-team-kit/ from cursor/plugins at one commit, then regenerate the Pi tree.
+// package.json's `upstream` records the repository, the commit, the copied folders, and this repository's own files
+// inside them, which a sync keeps.
+//   node scripts/sync-upstream.mjs [<commit>|main]   update pstack/, cursor-team-kit/, and harness/
+//   node scripts/sync-upstream.mjs --check           fail if any of them is out of date
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+	cpSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const SOURCE = join(ROOT, "upstream", "source.json");
-const source = JSON.parse(readFileSync(SOURCE, "utf8"));
+const MANIFEST = join(ROOT, "package.json");
+const manifest = JSON.parse(readFileSync(MANIFEST, "utf8"));
+const { repository, paths, ours } = manifest.upstream;
 const check = process.argv.includes("--check");
-const ref = check ? source.commit : (process.argv[2] ?? "main");
+const ref = check ? manifest.upstream.commit : (process.argv[2] ?? "main");
 
 const clone = mkdtempSync(join(tmpdir(), "cursor-plugins-"));
 process.on("exit", () => rmSync(clone, { recursive: true, force: true }));
 const git = (...args) => execFileSync("git", ["-C", clone, ...args], { encoding: "utf8" }).trim();
 git("init", "-q");
-git("remote", "add", "origin", source.repository);
-// The Claude Code tree is checked out so the generator can compare against it. It is never vendored.
-git("sparse-checkout", "set", "--no-cone", ...source.paths.map((path) => `/${path}/`), "/harness/pstack/claude-code/");
+git("remote", "add", "origin", repository);
+// The Claude Code tree is checked out so the generator can compare against it. It is never copied.
+git("sparse-checkout", "set", "--no-cone", ...paths.map((path) => `/${path}/`), "/harness/pstack/claude-code/");
 git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", ref);
 git("checkout", "-q", "FETCH_HEAD");
 const commit = git("rev-parse", "HEAD");
 
-function files(dir) {
-	const walk = (path) =>
-		statSync(path).isDirectory() ? readdirSync(path).flatMap((name) => walk(join(path, name))) : [path];
+const clash = ours.filter((path) => existsSync(join(clone, path)));
+if (clash.length > 0) throw new Error(`Upstream now has ${clash.join(", ")}, which this repository owns`);
+
+function files(root, path) {
+	const walk = (file) =>
+		statSync(file).isDirectory() ? readdirSync(file).flatMap((name) => walk(join(file, name))) : [file];
+	const dir = join(root, path);
+	if (!existsSync(dir)) return new Map();
 	return new Map(
-		walk(dir).map((path) => [relative(dir, path), { bytes: readFileSync(path), mode: statSync(path).mode & 0o111 }]),
+		walk(dir)
+			.map((file) => relative(root, file))
+			.filter((file) => !ours.includes(file))
+			.map((file) => [
+				file,
+				{ bytes: readFileSync(join(root, file)), mode: statSync(join(root, file)).mode & 0o111 },
+			]),
 	);
 }
 
 if (check) {
-	const drift = source.paths.flatMap((path) => {
-		const [want, have] = [
-			files(join(clone, path)),
-			existsSync(join(ROOT, "upstream", path)) ? files(join(ROOT, "upstream", path)) : new Map(),
-		];
-		return [...new Set([...want.keys(), ...have.keys()])]
-			.filter((name) => {
-				const [a, b] = [want.get(name), have.get(name)];
-				return !a || !b || !a.bytes.equals(b.bytes) || a.mode !== b.mode;
-			})
-			.map((name) => `upstream/${path}/${name}`);
+	const drift = paths.flatMap((path) => {
+		const [want, have] = [files(clone, path), files(ROOT, path)];
+		return [...new Set([...want.keys(), ...have.keys()])].filter((file) => {
+			const [a, b] = [want.get(file), have.get(file)];
+			return !a || !b || !a.bytes.equals(b.bytes) || a.mode !== b.mode;
+		});
 	});
-	for (const path of drift.slice(0, 20)) console.log(path);
+	for (const file of drift.slice(0, 20)) console.log(file);
 	if (drift.length > 0) {
 		console.log(
-			`upstream/ differs from ${source.repository} at ${commit}. Run \`node scripts/sync-upstream.mjs ${commit}\`.`,
+			`${paths.join(" or ")} differs from ${repository} at ${commit}. Run \`node scripts/sync-upstream.mjs ${commit}\`.`,
 		);
 		process.exit(1);
 	}
-	console.log(`upstream/ matches ${source.repository} at ${commit}.`);
+	console.log(`${paths.join(" and ")} match ${repository} at ${commit}.`);
 	generate("--check");
 } else {
-	for (const path of source.paths) {
-		rmSync(join(ROOT, "upstream", path), { recursive: true, force: true });
-		cpSync(join(clone, path), join(ROOT, "upstream", path), { recursive: true });
+	const kept = new Map(ours.map((path) => [path, readFileSync(join(ROOT, path))]));
+	for (const path of paths) {
+		rmSync(join(ROOT, path), { recursive: true, force: true });
+		cpSync(join(clone, path), join(ROOT, path), { recursive: true });
 	}
-	writeFileSync(SOURCE, `${JSON.stringify({ ...source, commit }, null, "\t")}\n`);
+	for (const [path, bytes] of kept) {
+		mkdirSync(dirname(join(ROOT, path)), { recursive: true });
+		writeFileSync(join(ROOT, path), bytes);
+	}
+	manifest.upstream.commit = commit;
+	writeFileSync(MANIFEST, `${JSON.stringify(manifest, null, "\t")}\n`);
 	generate();
-	console.log(`Vendored ${source.paths.join(" and ")} from ${source.repository} at ${commit}.`);
+	console.log(`Copied ${paths.join(" and ")} from ${repository} at ${commit}.`);
 }
 
 // Regenerate, or check, against upstream's Claude Code tree, which the generator alone cannot see.

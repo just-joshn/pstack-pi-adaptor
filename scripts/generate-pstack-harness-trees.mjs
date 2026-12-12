@@ -1,28 +1,15 @@
 #!/usr/bin/env node
 
-import {
-	chmodSync,
-	copyFileSync,
-	cpSync,
-	existsSync,
-	mkdirSync,
-	mkdtempSync,
-	readdirSync,
-	readFileSync,
-	rmSync,
-	statSync,
-	writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, posix, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-// Port of cursor/plugins scripts/generate-pstack-harness-trees.mjs at COMMIT. Upstream builds the Claude Code tree from
-// its own pstack/. This repository builds the Pi tree from upstream's pstack/ at COMMIT plus this repository's Pi adapter.
+// Port of cursor/plugins scripts/generate-pstack-harness-trees.mjs. pstack/ is upstream's pstack/ at COMMIT, copied by
+// scripts/sync-upstream.mjs, plus this repository's Pi adapter beside upstream's Claude Code adapter.
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-// upstream/ holds only pstack/ and cursor-team-kit/, vendored by scripts/sync-upstream.mjs at this commit.
-const COMMIT = JSON.parse(readFileSync(join(ROOT, "upstream", "source.json"), "utf8")).commit;
+const COMMIT = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).upstream.commit;
+const PSTACK = join(ROOT, "pstack");
 const OUT = join(ROOT, "harness", "pstack");
 const TREE = "pi";
 const ADAPTER = "docs/harness/pi.md";
@@ -80,7 +67,7 @@ function hostText(path, text) {
 }
 const README = `# pstack harness tree
 
-This folder is generated from \`upstream/pstack/\`, a copy of [cursor/plugins@${COMMIT.slice(0, 7)}](${GITHUB}/tree/${COMMIT}/pstack)'s \`pstack/skills\`, \`pstack/agents\`, \`pstack/${GUIDE}\`, \`pstack/README.md\`, \`pstack/LICENSE\`, and \`pstack/plugin.json\`, and from this repository's \`pstack/${ADAPTER}\`. Do not edit it by hand.
+This folder is generated from \`pstack/\`, which is [cursor/plugins@${COMMIT.slice(0, 7)}](${GITHUB}/tree/${COMMIT}/pstack)'s \`pstack/\` plus this repository's \`pstack/${ADAPTER}\`. It uses \`pstack/skills\`, \`pstack/agents\`, \`pstack/${GUIDE}\`, \`pstack/${ADAPTER}\`, \`pstack/README.md\`, \`pstack/LICENSE\`, and \`pstack/plugin.json\`. Do not edit it by hand.
 
 Pi installs \`${TREE}/\`. The tree leaves out the rest of upstream's \`pstack/\`, such as \`pstack/automations\`, \`pstack/assets\`, and \`pstack/${UPSTREAM_ADAPTER}\`. A relative link to a pstack file that the tree leaves out points at that file on GitHub at the pinned commit instead.
 
@@ -119,15 +106,8 @@ const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const { values } = parseArgs({ options: { check: { type: "boolean" }, "upstream-tree": { type: "string" } } });
 
-// Upstream's pstack/ at COMMIT, with this repository's adapter added where upstream keeps its own.
-const SOURCE = mkdtempSync(join(tmpdir(), "pstack-source-"));
-process.on("exit", () => rmSync(SOURCE, { recursive: true, force: true }));
-cpSync(join(ROOT, "upstream", "pstack"), join(SOURCE, "pstack"), { recursive: true });
-const PSTACK = join(SOURCE, "pstack");
 const SKILLS = join(PSTACK, "skills");
 const upstreamAdapter = readFileSync(join(PSTACK, UPSTREAM_ADAPTER), "utf8");
-mkdirSync(dirname(join(PSTACK, ADAPTER)), { recursive: true });
-copyFileSync(join(ROOT, "pstack", ADAPTER), join(PSTACK, ADAPTER));
 
 function walk(dir) {
 	return readdirSync(dir).flatMap((name) => {

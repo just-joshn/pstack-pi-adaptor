@@ -26,6 +26,17 @@
 			"./harness/pstack/pi/skills"
 		]
 	},
+	"upstream": {
+		"repository": "https://github.com/cursor/plugins",
+		"commit": "c6a1d764ee9eb0308ee099e17c04e566c76128b9",
+		"paths": [
+			"pstack",
+			"cursor-team-kit"
+		],
+		"ours": [
+			"pstack/docs/harness/pi.md"
+		]
+	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.10",
 		"@earendil-works/pi-coding-agent": "1.10.0"
