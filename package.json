@@ -19,11 +19,13 @@
 	},
 	"files": [
 		"harness/pstack/pi/",
+		"harness/cursor-team-kit/pi/",
 		"CHANGELOG.md"
 	],
 	"pi": {
 		"skills": [
-			"./harness/pstack/pi/skills"
+			"./harness/pstack/pi/skills",
+			"./harness/cursor-team-kit/pi/skills"
 		]
 	},
 	"upstream": {

@@ -5,18 +5,18 @@ import { dirname, join, posix, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-// Port of cursor/plugins scripts/generate-pstack-harness-trees.mjs. pstack/ is upstream's pstack/ at COMMIT, copied by
-// scripts/sync-upstream.mjs, plus this repository's Pi adapter beside upstream's Claude Code adapter.
+// Port of cursor/plugins scripts/generate-pstack-harness-trees.mjs. pstack/ and cursor-team-kit/ are upstream's at
+// COMMIT, copied by scripts/sync-upstream.mjs. pstack/ also holds this repository's Pi adapter beside upstream's Claude
+// Code adapter. Upstream generates a Claude Code tree for pstack only. This generates a Pi tree for both by the same rules.
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const COMMIT = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).upstream.commit;
 const PSTACK = join(ROOT, "pstack");
-const OUT = join(ROOT, "harness", "pstack");
+const OUT = join(ROOT, "harness");
 const TREE = "pi";
 const ADAPTER = "docs/harness/pi.md";
 const UPSTREAM_TREE = "harness/pstack/claude-code";
 const UPSTREAM_ADAPTER = "docs/harness/claude-code.md";
 const GUIDE = "docs/guide";
-const MANIFESTS = ["plugin.json", "package.json"];
 const COMMAND = "node scripts/generate-pstack-harness-trees.mjs";
 const GITHUB = "https://github.com/cursor/plugins";
 const LINK = /\]\(([^)\s]+)\)/g;
@@ -65,14 +65,41 @@ function hostText(path, text) {
 	}
 	return text;
 }
-const README = `# pstack harness tree
 
-This folder is generated from \`pstack/\`, which is [cursor/plugins@${COMMIT.slice(0, 7)}](${GITHUB}/tree/${COMMIT}/pstack)'s \`pstack/\` plus this repository's \`pstack/${ADAPTER}\`. It uses \`pstack/skills\`, \`pstack/agents\`, \`pstack/${GUIDE}\`, \`pstack/${ADAPTER}\`, \`pstack/README.md\`, \`pstack/LICENSE\`, and \`pstack/plugin.json\`. Do not edit it by hand.
+const README = (plugin, uses, notes) => `# ${plugin} harness tree
 
-Pi installs \`${TREE}/\`. The tree leaves out the rest of upstream's \`pstack/\`, such as \`pstack/automations\`, \`pstack/assets\`, and \`pstack/${UPSTREAM_ADAPTER}\`. A relative link to a pstack file that the tree leaves out points at that file on GitHub at the pinned commit instead.
+This folder is generated from \`${plugin}/\`, which is [cursor/plugins@${COMMIT.slice(0, 7)}](${GITHUB}/tree/${COMMIT}/${plugin})'s \`${plugin}/\`, and from this repository's \`pstack/${ADAPTER}\`. It uses ${uses}. Do not edit it by hand.
+
+Pi installs \`${TREE}/\`. ${notes} A relative link to a ${plugin} file that the tree leaves out points at that file on GitHub at the pinned commit instead.
 
 After editing \`pstack/${ADAPTER}\`, run \`${COMMAND}\` from the repository root and commit the result. To move to a newer upstream commit, run \`node scripts/sync-upstream.mjs main\`.
 `;
+
+// Each plugin's tree: what it copies, where its manifest is, and the host passages it replaces.
+const PLUGINS = [
+	{
+		name: "pstack",
+		copies: ["skills", "agents", GUIDE, ADAPTER, "README.md"],
+		manifest: "plugin.json",
+		hostText: HOST_TEXT,
+		readme: README(
+			"pstack",
+			`\`pstack/skills\`, \`pstack/agents\`, \`pstack/${GUIDE}\`, \`pstack/${ADAPTER}\`, \`pstack/README.md\`, \`pstack/LICENSE\`, and \`pstack/plugin.json\``,
+			`The tree leaves out the rest of upstream's \`pstack/\`, such as \`pstack/automations\`, \`pstack/assets\`, and \`pstack/${UPSTREAM_ADAPTER}\`.`,
+		),
+	},
+	{
+		name: "cursor-team-kit",
+		copies: ["skills", "agents", "README.md"],
+		manifest: ".cursor-plugin/plugin.json",
+		hostText: [],
+		readme: README(
+			"cursor-team-kit",
+			`\`cursor-team-kit/skills\`, \`cursor-team-kit/agents\`, \`cursor-team-kit/README.md\`, \`cursor-team-kit/LICENSE\`, and \`cursor-team-kit/.cursor-plugin/plugin.json\``,
+			"Upstream has no Claude Code tree for cursor-team-kit. Its skills get the Pi adapter line by the same rule as pstack's. The tree leaves out `cursor-team-kit/rules` and `cursor-team-kit/assets`.",
+		),
+	},
+];
 
 const TERMS = [
 	{ key: "`Task`", re: /`Task`|\bTask (tool|subagent|call)/ },
@@ -106,7 +133,7 @@ const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const { values } = parseArgs({ options: { check: { type: "boolean" }, "upstream-tree": { type: "string" } } });
 
-const SKILLS = join(PSTACK, "skills");
+const adapter = readFileSync(join(PSTACK, ADAPTER), "utf8");
 const upstreamAdapter = readFileSync(join(PSTACK, UPSTREAM_ADAPTER), "utf8");
 
 function walk(dir) {
@@ -121,24 +148,8 @@ function file(path) {
 	return { bytes: readFileSync(path), executable: (statSync(path).mode & 0o111) !== 0 };
 }
 
-const skills = readdirSync(SKILLS).filter((name) => existsSync(join(SKILLS, name, "SKILL.md")));
-
-function classify(skill) {
-	const dir = join(SKILLS, skill);
-	const others = skills.filter((name) => name !== skill).join("|");
-	const route = new RegExp(`the \\*\\*(?<bold>${others})\\*\\* skill|\`/(?<command>${others})\``, "g");
-	const linksToSkill = (line, name) => line.includes(`(../${name}/`);
-	const namesBareSkill = (line) =>
-		[...line.matchAll(route)].some(({ groups }) => !linksToSkill(line, groups.bold ?? groups.command));
-	const usesCursorNames = new Set();
-	for (const path of walk(dir).filter((path) => path.endsWith(".md"))) {
-		const text = readFileSync(path, "utf8");
-		for (const term of TERMS) if (term.re.test(text)) usesCursorNames.add(term.key);
-		if (text.split("\n").some(namesBareSkill)) usesCursorNames.add(ROUTE_KEY);
-	}
-	const text = readFileSync(join(dir, "SKILL.md"), "utf8");
-	const wrap = usesCursorNames.size > 0 && /^# /m.test(text);
-	return { usesCursorNames, wrap };
+function has(files, path) {
+	return files.has(path) || [...files.keys()].some((key) => key.startsWith(`${path}/`));
 }
 
 // The headings and Cursor column of an adapter, with the host's name removed.
@@ -149,27 +160,7 @@ function outline(text, host) {
 		.map((line) => (line.startsWith("#") ? line : line.split(" | ")[0]).replaceAll(host, "<host>"));
 }
 
-const classes = new Map(skills.map((skill) => [skill, classify(skill)]));
 const problems = [];
-const users = new Map();
-for (const [skill, { usesCursorNames, wrap }] of classes) {
-	if (usesCursorNames.size > 0 && !wrap) problems.push(`skills/${skill}/SKILL.md uses Cursor names but has no H1`);
-	for (const key of usesCursorNames) users.set(key, [...(users.get(key) ?? []), skill]);
-	// Pi lists a skill by its frontmatter `name` and runs it as `/skill:<name>`. The Agent Skills spec limits both to SKILL_NAME.
-	const frontmatter = readFileSync(join(SKILLS, skill, "SKILL.md"), "utf8").match(/^---\n([\s\S]*?)\n---/)?.[1] ?? "";
-	const name = frontmatter
-		.match(/^name:(.*)$/m)?.[1]
-		.trim()
-		.replace(/^(["'])(.*)\1$/, "$2");
-	if (name !== skill)
-		problems.push(`skills/${skill}/SKILL.md has name ${JSON.stringify(name ?? "")}, not its folder name ${skill}`);
-	if (!SKILL_NAME.test(skill) || skill.length > 64)
-		problems.push(`skills/${skill} is not lowercase words joined by hyphens, at most 64 characters`);
-}
-const adapter = readFileSync(join(PSTACK, ADAPTER), "utf8");
-for (const [key, using] of users) {
-	if (!adapter.includes(key)) problems.push(`Pi adapter has no row for ${key}, used by ${using.join(", ")}`);
-}
 // The Pi adapter maps exactly the Cursor names that the Claude Code adapter maps, in the same sections and order.
 const [want, have] = [outline(upstreamAdapter, "Claude Code"), outline(adapter, "Pi")];
 for (let i = 0; i < Math.max(want.length, have.length); i++) {
@@ -180,73 +171,119 @@ for (let i = 0; i < Math.max(want.length, have.length); i++) {
 		break;
 	}
 }
-for (const problem of problems) console.log(`FAIL ${problem}`);
-if (problems.length > 0) process.exit(1);
 
-// The pstack-relative path that a relative link in `from` points at, if that path exists.
-function resolve(from, href) {
-	const target = href.replace(/[#?].*/, "");
-	if (!target || /^[a-z][a-z0-9+.-]*:/i.test(target)) return undefined;
-	const path = posix.join(posix.dirname(from), target).replace(/\/$/, "");
-	return existsSync(join(PSTACK, path)) ? path : undefined;
-}
+function build(plugin) {
+	const source = join(ROOT, plugin.name);
+	const SKILLS = join(source, "skills");
+	const skills = readdirSync(SKILLS).filter((name) => existsSync(join(SKILLS, name, "SKILL.md")));
 
-function has(files, path) {
-	return files.has(path) || [...files.keys()].some((key) => key.startsWith(`${path}/`));
-}
+	function classify(skill) {
+		const dir = join(SKILLS, skill);
+		const others = skills.filter((name) => name !== skill).join("|");
+		const route = new RegExp(`the \\*\\*(?<bold>${others})\\*\\* skill|\`/(?<command>${others})\``, "g");
+		const linksToSkill = (line, name) => line.includes(`(../${name}/`);
+		const namesBareSkill = (line) =>
+			[...line.matchAll(route)].some(({ groups }) => !linksToSkill(line, groups.bold ?? groups.command));
+		const usesCursorNames = new Set();
+		for (const path of walk(dir).filter((path) => path.endsWith(".md"))) {
+			const text = readFileSync(path, "utf8");
+			for (const term of TERMS) if (term.re.test(text)) usesCursorNames.add(term.key);
+			if (text.split("\n").some(namesBareSkill)) usesCursorNames.add(ROUTE_KEY);
+		}
+		const text = readFileSync(join(dir, "SKILL.md"), "utf8");
+		const wrap = usesCursorNames.size > 0 && /^# /m.test(text);
+		return { usesCursorNames, wrap };
+	}
 
-function render() {
+	const classes = new Map(skills.map((skill) => [skill, classify(skill)]));
+	const users = new Map();
+	for (const [skill, { usesCursorNames, wrap }] of classes) {
+		const at = `${plugin.name}/skills/${skill}`;
+		if (usesCursorNames.size > 0 && !wrap) problems.push(`${at}/SKILL.md uses Cursor names but has no H1`);
+		for (const key of usesCursorNames) users.set(key, [...(users.get(key) ?? []), skill]);
+		// Pi lists a skill by its frontmatter `name` and runs it as `/skill:<name>`. The Agent Skills spec limits both to SKILL_NAME.
+		const frontmatter =
+			readFileSync(join(SKILLS, skill, "SKILL.md"), "utf8").match(/^---\n([\s\S]*?)\n---/)?.[1] ?? "";
+		const name = frontmatter
+			.match(/^name:(.*)$/m)?.[1]
+			.trim()
+			.replace(/^(["'])(.*)\1$/, "$2");
+		if (name !== skill)
+			problems.push(`${at}/SKILL.md has name ${JSON.stringify(name ?? "")}, not its folder name ${skill}`);
+		if (!SKILL_NAME.test(skill) || skill.length > 64)
+			problems.push(`${at} is not lowercase words joined by hyphens, at most 64 characters`);
+	}
+	for (const [key, using] of users) {
+		if (!adapter.includes(key))
+			problems.push(`Pi adapter has no row for ${key}, used by ${plugin.name}'s ${using.join(", ")}`);
+	}
+
+	// The plugin-relative path that a relative link in `from` points at, if that path exists.
+	function resolve(from, href) {
+		const target = href.replace(/[#?].*/, "");
+		if (!target || /^[a-z][a-z0-9+.-]*:/i.test(target)) return undefined;
+		const path = posix.join(posix.dirname(from), target).replace(/\/$/, "");
+		return existsSync(join(source, path)) ? path : undefined;
+	}
+
 	// Skills read the adapter, the guide, and the README at runtime, so Pi never fetches them.
-	const copies = [
-		...walk(SKILLS),
-		...walk(join(PSTACK, "agents")),
-		...walk(join(PSTACK, GUIDE)),
-		join(PSTACK, ADAPTER),
-		join(PSTACK, "README.md"),
-	];
-	const files = new Map(copies.map((path) => [relative(PSTACK, path), file(path)]));
-	for (const { path } of HOST_TEXT)
+	const files = new Map(
+		plugin.copies.flatMap((path) => {
+			const from = join(path === ADAPTER ? PSTACK : source, path);
+			return (statSync(from).isDirectory() ? walk(from) : [from]).map((full) => [
+				relative(path === ADAPTER ? PSTACK : source, full),
+				file(full),
+			]);
+		}),
+	);
+	if (!files.has(ADAPTER)) files.set(ADAPTER, file(join(PSTACK, ADAPTER)));
+	for (const { path } of plugin.hostText)
 		files.get(path).bytes = Buffer.from(hostText(path, files.get(path).bytes.toString("utf8")));
 	for (const [skill, { wrap }] of classes) {
 		const path = `skills/${skill}/SKILL.md`;
 		const text = files.get(path).bytes.toString("utf8");
 		if (wrap) files.get(path).bytes = Buffer.from(text.replace(/^(# .*)\n+/m, `$1\n\n${NOTICE}\n\n`));
 	}
-	files.set("LICENSE", file(join(PSTACK, "LICENSE")));
-	for (const manifest of MANIFESTS) files.set(manifest, file(join(PSTACK, "plugin.json")));
+	files.set("LICENSE", file(join(source, "LICENSE")));
+	for (const manifest of ["plugin.json", "package.json"]) files.set(manifest, file(join(source, plugin.manifest)));
 	for (const [path, entry] of files) {
 		if (!path.endsWith(".md")) continue;
 		const text = entry.bytes.toString("utf8").replace(LINK, (link, href) => {
 			const target = resolve(path, href);
 			if (!target || target.split("/")[0] === ".." || has(files, target)) return link;
-			const kind = statSync(join(PSTACK, target)).isDirectory() ? "tree" : "blob";
-			return `](${GITHUB}/${kind}/${COMMIT}/pstack/${target}${href.slice(href.search(/[#?]|$/))})`;
+			const kind = statSync(join(source, target)).isDirectory() ? "tree" : "blob";
+			return `](${GITHUB}/${kind}/${COMMIT}/${plugin.name}/${target}${href.slice(href.search(/[#?]|$/))})`;
 		});
 		entry.bytes = Buffer.from(text);
 	}
-	return files;
-}
 
-// Pi installs only the tree, so a relative link that works from pstack/ has to work inside the tree too.
-// Links to pstack files that the tree leaves out already point at GitHub, so a failure here is a link that leaves pstack/.
-const files = render();
-const rendered = new Map([["README.md", { bytes: Buffer.from(README), executable: false }]]);
-const dangling = [];
-for (const [path, entry] of files) {
-	rendered.set(`${TREE}/${path}`, entry);
-	if (!path.endsWith(".md")) continue;
-	for (const [, href] of entry.bytes.toString("utf8").matchAll(LINK)) {
-		const target = resolve(path, href);
-		if (target && !has(files, target))
-			dangling.push(`harness/pstack/${TREE}/${path} links to ${href}, which is not in the tree`);
+	// Pi installs only the tree, so a relative link that works from the plugin has to work inside the tree too.
+	// Links to plugin files that the tree leaves out already point at GitHub, so a failure here is a link that leaves the plugin.
+	for (const [path, entry] of files) {
+		if (!path.endsWith(".md")) continue;
+		for (const [, href] of entry.bytes.toString("utf8").matchAll(LINK)) {
+			const target = resolve(path, href);
+			if (target && !has(files, target))
+				problems.push(`harness/${plugin.name}/${TREE}/${path} links to ${href}, which is not in the tree`);
+		}
 	}
+	return { files, skills, wrapped: [...classes.values()].filter(({ wrap }) => wrap).length };
 }
-for (const link of dangling) console.log(`FAIL ${link}`);
-if (dangling.length > 0) process.exit(1);
 
-// Apart from the adapter, the Pi tree is upstream's Claude Code tree with the host's name changed. Its manifest and adapter
-// take the Claude Code ones' places, and links to the Claude Code adapter, which the Pi tree leaves out, point at GitHub.
+const trees = new Map(PLUGINS.map((plugin) => [plugin.name, build(plugin)]));
+for (const problem of problems) console.log(`FAIL ${problem}`);
+if (problems.length > 0) process.exit(1);
+
+const rendered = new Map();
+for (const plugin of PLUGINS) {
+	rendered.set(`${plugin.name}/README.md`, { bytes: Buffer.from(plugin.readme), executable: false });
+	for (const [path, entry] of trees.get(plugin.name).files) rendered.set(`${plugin.name}/${TREE}/${path}`, entry);
+}
+
+// Apart from the adapter, the pstack Pi tree is upstream's Claude Code tree with the host's name changed. Its manifest and
+// adapter take the Claude Code ones' places, and links to the Claude Code adapter, which the Pi tree leaves out, point at GitHub.
 if (values["upstream-tree"]) {
+	const files = trees.get("pstack").files;
 	const HOST_PATHS = { ".claude-plugin/plugin.json": "package.json", [UPSTREAM_ADAPTER]: ADAPTER };
 	const upstream = new Map(
 		walk(values["upstream-tree"]).map((path) => {
@@ -287,12 +324,12 @@ if (values.check) {
 		const [want, have] = [rendered.get(path), onDisk.get(path)];
 		return !want || !have || !want.bytes.equals(have.bytes) || want.executable !== have.executable;
 	});
-	for (const path of drifted.slice(0, 20)) console.log(`harness/pstack/${path}`);
+	for (const path of drifted.slice(0, 20)) console.log(`harness/${path}`);
 	if (drifted.length > 0) {
-		console.log(`harness/pstack is out of date. Run \`${COMMAND}\` and commit the result.`);
+		console.log(`harness/ is out of date. Run \`${COMMAND}\` and commit the result.`);
 		process.exit(1);
 	}
-	console.log("harness/pstack is up to date.");
+	console.log("harness/ is up to date.");
 } else {
 	rmSync(OUT, { recursive: true, force: true });
 	for (const [path, { bytes, executable }] of rendered) {
@@ -300,6 +337,6 @@ if (values.check) {
 		writeFileSync(join(OUT, path), bytes);
 		chmodSync(join(OUT, path), executable ? 0o755 : 0o644);
 	}
-	const wrapped = [...classes.values()].filter(({ wrap }) => wrap).length;
-	console.log(`${skills.length} skills, ${wrapped} SKILL.md files with the adapter line`);
+	for (const [name, { skills, wrapped }] of trees)
+		console.log(`${name}: ${skills.length} skills, ${wrapped} SKILL.md files with the adapter line`);
 }

@@ -20,10 +20,12 @@ function exec(...args) {
 }
 const root = resolve(import.meta.dirname, "../..");
 const tree = join(root, "harness/pstack/pi");
+const teamKit = join(root, "harness/cursor-team-kit/pi");
 const piPackage = join(root, "node_modules/@earendil-works/pi-coding-agent");
 const pi = join(piPackage, JSON.parse(await readFile(join(piPackage, "package.json"), "utf8")).bin.pi);
 const model = ["--offline", "--model", "fixture/parent", "--no-session"];
-const skills = (await readdir(join(tree, "skills"))).sort();
+const skillsIn = async (dir) => (await readdir(join(dir, "skills"))).map((name) => `skill:${name}`);
+const [pstackSkills, teamKitSkills] = [await skillsIn(tree), await skillsIn(teamKit)];
 const temps = [];
 let endpoint;
 
@@ -68,9 +70,14 @@ async function invoke({ cwd, env }, skill) {
 	return endpoint.requests.at(-1).user;
 }
 
-async function check(installed) {
-	const listed = (await commands(installed)).filter(({ source }) => source === "skill").map(({ name }) => name);
-	assert.deepEqual(listed.sort(), skills.map((name) => `skill:${name}`).sort());
+async function listed(installed) {
+	return (await commands(installed))
+		.filter(({ source }) => source === "skill")
+		.map(({ name }) => name)
+		.sort();
+}
+
+async function checkPstack(installed) {
 	const user = await invoke(installed, "poteto-mode");
 	assert.match(
 		user,
@@ -87,6 +94,16 @@ async function check(installed) {
 	}
 }
 
+async function checkTeamKit(installed) {
+	const user = await invoke(installed, "deslop");
+	assert.match(user, /# Remove AI code slop[\s\S]*INVOKED/);
+	const location = user.match(/<skill name="deslop" location="([^"]+)">/)[1];
+	assert.match(location, /harness\/cursor-team-kit\/pi\/skills\/deslop\/SKILL\.md$/);
+	for (const path of ["docs/harness/pi.md", "agents/ci-watcher.md", "README.md"]) {
+		assert.ok(existsSync(resolve(dirname(location), "../..", path)), path);
+	}
+}
+
 before(async () => {
 	endpoint = await provider((record, res) => reply(res, record.body.model, "FIXTURE_OK"));
 });
@@ -97,19 +114,28 @@ after(async () => {
 	for (const temp of temps) await rm(temp, { recursive: true, force: true });
 });
 
-test("Pi installs the plugin tree on its own", async () => {
-	await check(await install(tree));
+test("Pi installs the pstack tree on its own", async () => {
+	const installed = await install(tree);
+	assert.deepEqual(await listed(installed), [...pstackSkills].sort());
+	await checkPstack(installed);
 });
 
-test("Pi installs the repository package, which points at the plugin tree", async () => {
+test("Pi installs the cursor-team-kit tree on its own", async () => {
+	const installed = await install(teamKit);
+	assert.deepEqual(await listed(installed), [...teamKitSkills].sort());
+	await checkTeamKit(installed);
+});
+
+test("Pi installs the repository package, which points at both trees", async () => {
 	const npm = process.env.npm_execpath;
 	assert.ok(npm && isAbsolute(npm), "Run npm test so npm_execpath points to the npm CLI.");
-	await check(
-		await install(async (temp) => {
-			const args = [npm, "pack", "--json", "--ignore-scripts", "--pack-destination", temp];
-			const [{ filename }] = JSON.parse((await exec(process.execPath, args, { cwd: root })).stdout);
-			await exec("tar", ["-xzf", join(temp, filename), "-C", temp]);
-			return join(temp, "package");
-		}),
-	);
+	const installed = await install(async (temp) => {
+		const args = [npm, "pack", "--json", "--ignore-scripts", "--pack-destination", temp];
+		const [{ filename }] = JSON.parse((await exec(process.execPath, args, { cwd: root })).stdout);
+		await exec("tar", ["-xzf", join(temp, filename), "-C", temp]);
+		return join(temp, "package");
+	});
+	assert.deepEqual(await listed(installed), [...pstackSkills, ...teamKitSkills].sort());
+	await checkPstack(installed);
+	await checkTeamKit(installed);
 });
