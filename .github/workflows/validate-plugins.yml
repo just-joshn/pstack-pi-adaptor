@@ -6,7 +6,6 @@ on:
       - "package.json"
       - "package-lock.json"
       - "**/plugin.json"
-      - "src/**"
       - "harness/**"
       - "scripts/**"
       - ".github/workflows/validate-plugins.yml"

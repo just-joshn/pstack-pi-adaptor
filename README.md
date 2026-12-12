@@ -1,6 +1,6 @@
 # pstack for Pi
 
-This repository ports [cursor/plugins](https://github.com/cursor/plugins)' Claude Code adaptor for pstack to [Pi](https://pi.dev). It builds the Pi tree the way upstream builds the Claude Code tree, and it adds no code to Pi. The Pi tree also carries `control-ui`, `control-cli`, `deslop`, and `verify-this`, kept in `src/skills/` from the retired cursor-team-kit plugin.
+This repository ports [cursor/plugins](https://github.com/cursor/plugins)' Claude Code adaptor for pstack to [Pi](https://pi.dev). It builds the Pi tree the way upstream builds the Claude Code tree, and it adds no code to Pi. The Pi tree also carries `control-ui`, `control-cli`, `deslop`, and `verify-this`, written by hand in `harness/pstack/pi/skills/` from the retired cursor-team-kit plugin.
 
 ## Install
 
@@ -27,9 +27,9 @@ If Pi is already open, run `/reload`. Start with `/skill:poteto-mode` or `/skill
 | `harness/pstack/claude-code/plugin.json` | `harness/pstack/pi/plugin.json` |
 | `README.md`, `LICENSE`, `agents/`, `docs/guide/`, and `skills/` from `pstack/` | The same files from upstream's `pstack/`, downloaded when the generator runs |
 | The adapter line in 23 skills | The same line in the same 23 skills, with Pi in place of Claude Code |
-| `pstack/docs/harness/claude-code.md` | [`src/docs/harness/pi.md`](src/docs/harness/pi.md), with the same sections as the Claude Code adapter |
+| `pstack/docs/harness/claude-code.md` | [`harness/pstack/pi/docs/harness/pi.md`](harness/pstack/pi/docs/harness/pi.md), written by hand, with the same sections as the Claude Code adapter |
 | `harness/pstack/README.md` | `harness/pstack/README.md` |
-| No cursor-team-kit skills | `control-ui`, `control-cli`, `deslop`, and `verify-this`, kept in [`src/skills/`](src/skills/) from the retired cursor-team-kit plugin |
+| No cursor-team-kit skills | `control-ui`, `control-cli`, `deslop`, and `verify-this`, written by hand in [`harness/pstack/pi/skills/`](harness/pstack/pi/skills/) from the retired cursor-team-kit plugin |
 | `pstack/` | Upstream's `pstack/`, downloaded to a temporary directory by the generator |
 | `scripts/generate-pstack-harness-trees.mjs` | [`scripts/generate-pstack-harness-trees.mjs`](scripts/generate-pstack-harness-trees.mjs), upstream's script with the changes below |
 | `scripts/validate-plugins.mjs` | [`scripts/validate-plugins.mjs`](scripts/validate-plugins.mjs) |
@@ -37,7 +37,7 @@ If Pi is already open, run `/reload`. Start with `/skill:poteto-mode` or `/skill
 
 The generator is upstream's `scripts/generate-pstack-harness-trees.mjs` with these changes for Pi:
 
-- It downloads `pstack/` from cursor/plugins `main` into a temporary directory instead of reading a local `pstack/`. It adds [`src/`](src/) to the download and fails if a path in `src/` already exists upstream.
+- It downloads `pstack/` from cursor/plugins `main` into a temporary directory instead of reading a local `pstack/`. It adds the files this repository writes by hand in `harness/pstack/pi/`, listed in `HAND_WRITTEN`, to the download, so they go through the same checks. It fails if one of their paths exists upstream or if it would change one of them, and it never rewrites them.
 - It writes the tree to `harness/pstack/pi/` with the Pi adapter, `docs/harness/pi.md`, and the Pi adapter line.
 - It replaces the Claude Code install and setup passages in pstack's `README.md`, `docs/guide/01-setup.md`, and `skills/poteto-help/SKILL.md` with Pi's. Upstream writes those passages into `pstack/` for the Claude Code tree, and this repository cannot edit `pstack/`. It fails if a passage stops matching.
 - It derives `package.json` from `plugin.json`, because Pi reads an npm manifest with a `pi` field where Claude Code reads `.claude-plugin/plugin.json`.
@@ -58,7 +58,7 @@ Review the diff to `harness/`, then commit it.
 
 ## Change the Pi tree
 
-Do not edit `harness/pstack/` by hand. Edit `src/` or the generator, then regenerate and check:
+Edit by hand only the files in the generator's `HAND_WRITTEN` list: the Pi adapter, `harness/pstack/pi/docs/harness/pi.md`, and the `control-cli`, `control-ui`, `deslop`, and `verify-this` skills in `harness/pstack/pi/skills/`. The generator writes everything else in `harness/pstack/`. After an edit, regenerate and check:
 
 ```sh
 npm ci --ignore-scripts

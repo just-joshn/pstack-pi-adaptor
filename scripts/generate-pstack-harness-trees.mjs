@@ -17,17 +17,22 @@ execFileSync("tar", ["-xzf", "-", "-C", DOWNLOAD, "--strip-components", "1", "pl
   input: Buffer.from(await archive.arrayBuffer()),
 });
 const PSTACK = join(DOWNLOAD, "pstack");
-// Add this repository's src/, laid out like pstack/: the Pi adapter and the skills kept from cursor-team-kit.
-const SRC = join(ROOT, "src");
-for (const path of walk(SRC)) {
-  const target = join(PSTACK, relative(SRC, path));
-  if (existsSync(target)) throw new Error(`pstack/${relative(SRC, path)} exists upstream and in src/`);
-  mkdirSync(dirname(target), { recursive: true });
-  cpSync(path, target);
-}
 const SKILLS = join(PSTACK, "skills");
 const OUT = join(ROOT, "harness", "pstack");
 const TREE = "pi";
+// The Pi tree files this repository writes by hand: the Pi adapter and the skills kept from cursor-team-kit.
+// The generator adds them to the download, so they go through the same checks, and never rewrites them.
+const HAND_WRITTEN = ["docs/harness/pi.md", "skills/control-cli", "skills/control-ui", "skills/deslop", "skills/verify-this"];
+const handWritten = HAND_WRITTEN.flatMap((path) => {
+  const full = join(OUT, TREE, path);
+  return statSync(full).isDirectory() ? walk(full).map((file) => relative(join(OUT, TREE), file)) : [path];
+});
+for (const path of handWritten) {
+  const target = join(PSTACK, path);
+  if (existsSync(target)) throw new Error(`pstack/${path} exists upstream and in harness/pstack/${TREE}/`);
+  mkdirSync(dirname(target), { recursive: true });
+  cpSync(join(OUT, TREE, path), target);
+}
 const ADAPTER = "docs/harness/pi.md";
 const GUIDE = "docs/guide";
 const COMMAND = "node scripts/generate-pstack-harness-trees.mjs";
@@ -49,7 +54,7 @@ to update pstack, run \`pi update ${PACKAGE}\`.
 
 pi runs a skill as \`/skill:<name>\`, so \`/poteto-mode\` is \`/skill:poteto-mode\`. the [pi adapter](./docs/harness/pi.md) maps every other cursor name. in pi, \`/skill:setup-pstack\` writes your model choices to \`~/.pi/agent/pstack-models.md\`, and a step that needs a cursor-only feature, such as bugbot or automations, is skipped with a one-line note.
 
-pi installs a generated copy of pstack, including this readme and the guide, from [\`harness/pstack/pi/\`](${REPOSITORY}/tree/main/harness/pstack/pi) in [pstack-pi-adaptor](${REPOSITORY}). after you change its \`src/\` or generator, run \`${COMMAND}\` from its root and commit the result. ci fails while the generated copy is out of date.
+pi installs a generated copy of pstack, including this readme and the guide, from [\`harness/pstack/pi/\`](${REPOSITORY}/tree/main/harness/pstack/pi) in [pstack-pi-adaptor](${REPOSITORY}). after you change its hand-written files or its generator, run \`${COMMAND}\` from its root and commit the result. ci fails while the generated copy is out of date.
 `,
   },
   {
@@ -66,11 +71,11 @@ pi installs a generated copy of pstack, including this readme and the guide, fro
 const LINK = /\]\(([^)\s]+)\)/g;
 const README = `# pstack harness tree
 
-This folder is generated from \`pstack/skills\`, \`pstack/agents\`, \`pstack/${GUIDE}\`, \`pstack/README.md\`, \`pstack/LICENSE\`, and \`pstack/plugin.json\` in [cursor/plugins](${GITHUB}/tree/main/pstack), and from \`src/\` in this repository, which adds \`pstack/${ADAPTER}\` and four skills kept from cursor-team-kit. Do not edit it by hand.
+This folder is generated from \`pstack/skills\`, \`pstack/agents\`, \`pstack/${GUIDE}\`, \`pstack/README.md\`, \`pstack/LICENSE\`, and \`pstack/plugin.json\` in [cursor/plugins](${GITHUB}/tree/main/pstack). This repository writes ${new Intl.ListFormat("en").format(HAND_WRITTEN.map((path) => `\`${TREE}/${path}\``))} by hand. Do not edit the other files by hand.
 
 Pi installs \`${TREE}/\`. The tree leaves out the rest of \`pstack/\`, such as \`pstack/automations\`, \`pstack/assets\`, and \`pstack/docs/harness/claude-code.md\`. A relative link to a pstack file that the tree leaves out points at that file on GitHub \`main\` instead.
 
-After editing \`src/\`, or to pick up pstack's latest \`main\`, run \`${COMMAND}\` from the repository root and commit the result.
+After editing a hand-written file, or to pick up pstack's latest \`main\`, run \`${COMMAND}\` from the repository root and commit the result.
 `;
 
 const TERMS = [
@@ -108,6 +113,12 @@ function walk(dir) {
     const path = join(dir, name);
     return statSync(path).isDirectory() ? walk(path) : [path];
   });
+}
+
+// Remove the folders that removing stale files left empty.
+function prune(dir) {
+  for (const name of readdirSync(dir)) if (statSync(join(dir, name)).isDirectory()) prune(join(dir, name));
+  if (readdirSync(dir).length === 0) rmSync(dir, { recursive: true });
 }
 
 function file(path) {
@@ -236,17 +247,21 @@ function render() {
 // Links to pstack files that the tree leaves out already point at GitHub, so a failure here is a link that leaves pstack/.
 const files = render();
 const rendered = new Map([["README.md", { bytes: Buffer.from(README), executable: false }]]);
-const dangling = [];
+const failures = [];
 for (const [path, entry] of files) {
   rendered.set(`${TREE}/${path}`, entry);
   if (!path.endsWith(".md")) continue;
   for (const [, href] of entry.bytes.toString("utf8").matchAll(LINK)) {
     const target = resolve(path, href);
-    if (target && !has(files, target)) dangling.push(`harness/pstack/${TREE}/${path} links to ${href}, which is not in the tree`);
+    if (target && !has(files, target)) failures.push(`harness/pstack/${TREE}/${path} links to ${href}, which is not in the tree`);
   }
 }
-for (const link of dangling) console.log(`FAIL ${link}`);
-if (dangling.length > 0) process.exit(1);
+for (const path of handWritten) {
+  if (!files.get(path).bytes.equals(readFileSync(join(OUT, TREE, path))))
+    failures.push(`harness/pstack/${TREE}/${path} is written by hand, but the generator would change it. Make the change by hand.`);
+}
+for (const failure of failures) console.log(`FAIL ${failure}`);
+if (failures.length > 0) process.exit(1);
 
 if (process.argv.includes("--check")) {
   const onDisk = new Map(existsSync(OUT) ? walk(OUT).map((path) => [relative(OUT, path), file(path)]) : []);
@@ -261,8 +276,11 @@ if (process.argv.includes("--check")) {
   }
   console.log("harness/pstack is up to date.");
 } else {
-  rmSync(OUT, { recursive: true, force: true });
+  const kept = new Set(handWritten.map((path) => `${TREE}/${path}`));
+  for (const path of walk(OUT)) if (!rendered.has(relative(OUT, path))) rmSync(path);
+  prune(OUT);
   for (const [path, { bytes, executable }] of rendered) {
+    if (kept.has(path)) continue;
     mkdirSync(dirname(join(OUT, path)), { recursive: true });
     writeFileSync(join(OUT, path), bytes);
     chmodSync(join(OUT, path), executable ? 0o755 : 0o644);
