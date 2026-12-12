@@ -9,7 +9,6 @@ on:
       - "pstack/**"
       - "harness/**"
       - "scripts/**"
-      - "test/**"
       - ".github/workflows/validate-plugins.yml"
 
 permissions:

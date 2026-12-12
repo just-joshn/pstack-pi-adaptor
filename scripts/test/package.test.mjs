@@ -18,7 +18,7 @@ function exec(...args) {
 	command.child.stdin.end();
 	return command;
 }
-const root = resolve(import.meta.dirname, "..");
+const root = resolve(import.meta.dirname, "../..");
 const tree = join(root, "harness/pstack/pi");
 const piPackage = join(root, "node_modules/@earendil-works/pi-coding-agent");
 const pi = join(piPackage, JSON.parse(await readFile(join(piPackage, "package.json"), "utf8")).bin.pi);

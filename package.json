@@ -34,6 +34,6 @@
 		"check": "biome ci",
 		"generate": "node scripts/generate-pstack-harness-trees.mjs",
 		"validate": "node scripts/validate-plugins.mjs",
-		"test": "node --test test/package.test.mjs"
+		"test": "node --test scripts/test/package.test.mjs"
 	}
 }
