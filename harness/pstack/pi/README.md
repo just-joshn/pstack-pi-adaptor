@@ -18,18 +18,17 @@ fork it. improve it. make it yours. PRs are welcome!
 /add-plugin pstack
 ```
 
-in claude code:
+in pi:
 
 ```bash
-/plugin marketplace add cursor/plugins
-/plugin install pstack@cursor-plugins
+pi install git:github.com/just-joshn/pstack-pi-adaptor
 ```
 
-claude code leaves auto-update off for third-party marketplaces, so pstack stays on the version you installed. to turn it on, run `/plugin`, open the **marketplaces** tab, select `cursor-plugins`, and choose **enable auto-update**. to update once by hand, run `claude plugin update pstack@cursor-plugins`.
+to update pstack, run `pi update git:github.com/just-joshn/pstack-pi-adaptor`.
 
-claude code prefixes plugin commands and agents, so `/poteto-mode` is `/pstack:poteto-mode`. the [claude code adapter](https://github.com/cursor/plugins/blob/main/pstack/docs/harness/claude-code.md) maps every other cursor name. in claude code, `/pstack:setup-pstack` writes your model choices to `~/.claude/rules/pstack-models.md`, and a step that needs a cursor-only feature, such as bugbot or automations, is skipped with a one-line note.
+pi runs a skill as `/skill:<name>`, so `/poteto-mode` is `/skill:poteto-mode`. the [pi adapter](./docs/harness/pi.md) maps every other cursor name. in pi, `/skill:setup-pstack` writes your model choices to `~/.pi/agent/pstack-models.md`, and a step that needs a cursor-only feature, such as bugbot or automations, is skipped with a one-line note.
 
-claude code installs a generated copy of pstack, including this readme and the guide, from [`harness/pstack/`](https://github.com/cursor/plugins/tree/main/harness/pstack) at the repository root. after you change pstack, run `node scripts/generate-pstack-harness-trees.mjs` from the repository root and commit the result. ci fails while the generated copy is out of date.
+pi installs a generated copy of pstack, including this readme and the guide, from [`harness/pstack/pi/`](https://github.com/just-joshn/pstack-pi-adaptor/tree/main/harness/pstack/pi) in [pstack-pi-adaptor](https://github.com/just-joshn/pstack-pi-adaptor). after you change its `src/` or generator, run `node scripts/generate-pstack-harness-trees.mjs` from its root and commit the result. ci fails while the generated copy is out of date.
 
 ## get started
 

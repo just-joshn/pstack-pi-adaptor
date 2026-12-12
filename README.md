@@ -39,6 +39,7 @@ The generator is upstream's `scripts/generate-pstack-harness-trees.mjs` with the
 
 - It downloads `pstack/` from cursor/plugins `main` into a temporary directory instead of reading a local `pstack/`. It adds [`src/`](src/) to the download and fails if a path in `src/` already exists upstream.
 - It writes the tree to `harness/pstack/pi/` with the Pi adapter, `docs/harness/pi.md`, and the Pi adapter line.
+- It replaces the Claude Code install and setup passages in pstack's `README.md`, `docs/guide/01-setup.md`, and `skills/poteto-help/SKILL.md` with Pi's. Upstream writes those passages into `pstack/` for the Claude Code tree, and this repository cannot edit `pstack/`. It fails if a passage stops matching.
 - It derives `package.json` from `plugin.json`, because Pi reads an npm manifest with a `pi` field where Claude Code reads `.claude-plugin/plugin.json`.
 - It fails if a skill would not load in Pi as intended: a missing description, a description over 1024 characters, a nested `SKILL.md`, or a loose Markdown file in `skills/`.
 

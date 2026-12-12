@@ -85,6 +85,9 @@ async function checkPstack(installed) {
 	const location = user.match(/<skill name="poteto-mode" location="([^"]+)">/)[1];
 	const adapter = await readFile(resolve(dirname(location), "../../docs/harness/pi.md"), "utf8");
 	assert.match(adapter, /^# pstack in Pi\n/);
+	const readme = await readFile(resolve(dirname(location), "../../README.md"), "utf8");
+	assert.match(readme, /^in pi:\n\n```bash\npi install git:github\.com\/just-joshn\/pstack-pi-adaptor\n```$/m);
+	assert.doesNotMatch(readme, /claude code/i);
 	for (const path of ["agents/poteto-agent.md", "agents/comment-sicko.md", "docs/guide/README.md", "README.md"]) {
 		assert.ok(existsSync(resolve(dirname(location), "../..", path)), path);
 	}

@@ -31,6 +31,38 @@ const TREE = "pi";
 const ADAPTER = "docs/harness/pi.md";
 const GUIDE = "docs/guide";
 const COMMAND = "node scripts/generate-pstack-harness-trees.mjs";
+const PACKAGE = "git:github.com/just-joshn/pstack-pi-adaptor";
+const REPOSITORY = "https://github.com/just-joshn/pstack-pi-adaptor";
+// Upstream writes Claude Code's install and setup notes into these pstack/ passages, because Claude Code installs its
+// tree. This repository cannot edit pstack/, so the Pi tree carries Pi's notes in their place.
+const HOST_TEXT = [
+  {
+    path: "README.md",
+    claude: /^in claude code:\n[\s\S]*?^claude code installs a generated copy[^\n]*\n/m,
+    pi: `in pi:
+
+\`\`\`bash
+pi install ${PACKAGE}
+\`\`\`
+
+to update pstack, run \`pi update ${PACKAGE}\`.
+
+pi runs a skill as \`/skill:<name>\`, so \`/poteto-mode\` is \`/skill:poteto-mode\`. the [pi adapter](./docs/harness/pi.md) maps every other cursor name. in pi, \`/skill:setup-pstack\` writes your model choices to \`~/.pi/agent/pstack-models.md\`, and a step that needs a cursor-only feature, such as bugbot or automations, is skipped with a one-line note.
+
+pi installs a generated copy of pstack, including this readme and the guide, from [\`harness/pstack/pi/\`](${REPOSITORY}/tree/main/harness/pstack/pi) in [pstack-pi-adaptor](${REPOSITORY}). after you change its \`src/\` or generator, run \`${COMMAND}\` from its root and commit the result. ci fails while the generated copy is out of date.
+`,
+  },
+  {
+    path: "docs/guide/01-setup.md",
+    claude: /^In Claude Code, run [^\n]*\n/m,
+    pi: `In Pi, run \`pi install ${PACKAGE}\`. Pi runs a skill as \`/skill:<name>\`, so each command in this guide is \`/skill:<name>\` there, such as \`/skill:setup-pstack\`, which writes its model rule to \`~/.pi/agent/pstack-models.md\`. The [Pi adapter](../harness/pi.md) covers the other differences.\n`,
+  },
+  {
+    path: "skills/poteto-help/SKILL.md",
+    claude: /^pstack is built for Cursor, and it also installs in Claude Code [^\n]*\n/m,
+    pi: `pstack is built for Cursor, and it also installs in Pi with \`pi install ${PACKAGE}\`. There, each command runs as \`/skill:<name>\`, such as \`/skill:poteto-mode\`. The [Pi adapter](../../docs/harness/pi.md) maps the Cursor names, and a step that needs a Cursor-only feature, such as Bugbot or Automations, is skipped with a one-line note.\n`,
+  },
+];
 const LINK = /\]\(([^)\s]+)\)/g;
 const README = `# pstack harness tree
 
@@ -155,6 +187,11 @@ function render() {
     join(PSTACK, "README.md"),
   ];
   const files = new Map(copies.map((path) => [relative(PSTACK, path), file(path)]));
+  for (const { path, claude, pi } of HOST_TEXT) {
+    const text = files.get(path).bytes.toString("utf8");
+    if (text.match(new RegExp(claude.source, "gm"))?.length !== 1) throw new Error(`pstack/${path} no longer has one Claude Code passage matching ${claude}`);
+    files.get(path).bytes = Buffer.from(text.replace(claude, pi));
+  }
   const line =
     `In Pi, read [the Pi adapter](../../${ADAPTER}) once per session before you follow this skill. ` +
     "It maps the Cursor names in pstack skills to Pi.";
