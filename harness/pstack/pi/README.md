@@ -18,17 +18,18 @@ fork it. improve it. make it yours. PRs are welcome!
 /add-plugin pstack
 ```
 
-in pi:
+in claude code:
 
 ```bash
-pi install git:github.com/just-joshn/pstack-pi-adaptor
+/plugin marketplace add cursor/plugins
+/plugin install pstack@cursor-plugins
 ```
 
-to update pstack, run `pi update git:github.com/just-joshn/pstack-pi-adaptor`.
+claude code leaves auto-update off for third-party marketplaces, so pstack stays on the version you installed. to turn it on, run `/plugin`, open the **marketplaces** tab, select `cursor-plugins`, and choose **enable auto-update**. to update once by hand, run `claude plugin update pstack@cursor-plugins`.
 
-pi runs a skill as `/skill:<name>`, so `/poteto-mode` is `/skill:poteto-mode`. the [pi adapter](./docs/harness/pi.md) maps every other cursor name. in pi, `/skill:setup-pstack` writes your model choices to `~/.pi/agent/pstack-models.md`, and a step that needs a cursor-only feature, such as bugbot or automations, is skipped with a one-line note.
+claude code prefixes plugin commands and agents, so `/poteto-mode` is `/pstack:poteto-mode`. the [claude code adapter](https://github.com/cursor/plugins/blob/main/pstack/docs/harness/claude-code.md) maps every other cursor name. in claude code, `/pstack:setup-pstack` writes your model choices to `~/.claude/rules/pstack-models.md`, and a step that needs a cursor-only feature, such as bugbot or automations, is skipped with a one-line note.
 
-pi installs a generated copy of pstack, including this readme and the guide, from [`harness/pstack/pi/`](https://github.com/just-joshn/pstack-pi-adaptor/tree/main/harness/pstack/pi) in [pstack-pi-adaptor](https://github.com/just-joshn/pstack-pi-adaptor). to change the pi copy, edit that repository's `src/` or generator, run `node scripts/generate-pstack-harness-trees.mjs` from its root, and commit the result. ci fails while the generated copy is out of date.
+claude code installs a generated copy of pstack, including this readme and the guide, from [`harness/pstack/`](https://github.com/cursor/plugins/tree/main/harness/pstack) at the repository root. after you change pstack, run `node scripts/generate-pstack-harness-trees.mjs` from the repository root and commit the result. ci fails while the generated copy is out of date.
 
 ## get started
 
@@ -283,9 +284,9 @@ when a default changes, a rule written before the change still pins the old defa
 
 ## automations
 
-pstack also ships a dormant [benny automation pack](https://github.com/cursor/plugins/tree/c6a1d764ee9eb0308ee099e17c04e566c76128b9/pstack/automations/benny). benny triages slack issue reports, then reproduces and fixes confirmed bugs with real ui evidence. its files are not registered as slash skills.
+pstack also ships a dormant [benny automation pack](https://github.com/cursor/plugins/tree/main/pstack/automations/benny). benny triages slack issue reports, then reproduces and fixes confirmed bugs with real ui evidence. its files are not registered as slash skills.
 
-to set it up, point cursor at [`FOR_AGENTS.md`](https://github.com/cursor/plugins/blob/c6a1d764ee9eb0308ee099e17c04e566c76128b9/pstack/automations/benny/FOR_AGENTS.md). setup copies the pack into the target repository at `.cursor/automations/benny/`, enables pstack there for shared skills, and keeps user configuration outside the copied pack. benny runs on cursor automations, so it is cursor-only.
+to set it up, point cursor at [`FOR_AGENTS.md`](https://github.com/cursor/plugins/blob/main/pstack/automations/benny/FOR_AGENTS.md). setup copies the pack into the target repository at `.cursor/automations/benny/`, enables pstack there for shared skills, and keeps user configuration outside the copied pack. benny runs on cursor automations, so it is cursor-only.
 
 ## license
 

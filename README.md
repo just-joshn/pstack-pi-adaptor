@@ -23,20 +23,26 @@ If Pi is already open, run `/reload`. Start with `/skill:poteto-mode` or `/skill
 | Claude Code adaptor in cursor/plugins | Pi adaptor in this repository |
 | --- | --- |
 | `.claude-plugin/marketplace.json` points at `harness/pstack/claude-code` | `package.json` `pi.skills` points at `harness/pstack/pi/skills` |
-| `harness/pstack/claude-code/.claude-plugin/plugin.json`, a copy of `pstack/plugin.json` | `harness/pstack/pi/package.json`, a copy of `pstack/plugin.json` |
+| `harness/pstack/claude-code/.claude-plugin/plugin.json`, a copy of `pstack/plugin.json` | `harness/pstack/pi/package.json`, built from `pstack/plugin.json` with a `pi` field that points Pi at `skills/` |
 | `harness/pstack/claude-code/plugin.json` | `harness/pstack/pi/plugin.json` |
 | `README.md`, `LICENSE`, `agents/`, `docs/guide/`, and `skills/` from `pstack/` | The same files from upstream's `pstack/`, downloaded when the generator runs |
 | The adapter line in 23 skills | The same line in the same 23 skills, with Pi in place of Claude Code |
-| Claude Code install and setup passages in `README.md`, `docs/guide/01-setup.md`, and `skills/poteto-help/SKILL.md` | Pi install and setup passages in the same three places |
-| `pstack/docs/harness/claude-code.md` | [`src/docs/harness/pi.md`](src/docs/harness/pi.md), with the same sections and Cursor rows |
+| `pstack/docs/harness/claude-code.md` | [`src/docs/harness/pi.md`](src/docs/harness/pi.md), with the same sections as the Claude Code adapter |
 | `harness/pstack/README.md` | `harness/pstack/README.md` |
 | No cursor-team-kit skills | `control-ui`, `control-cli`, `deslop`, and `verify-this`, kept in [`src/skills/`](src/skills/) from the retired cursor-team-kit plugin |
 | `pstack/` | Upstream's `pstack/`, downloaded to a temporary directory by the generator |
-| `scripts/generate-pstack-harness-trees.mjs` | [`scripts/generate-pstack-harness-trees.mjs`](scripts/generate-pstack-harness-trees.mjs) |
+| `scripts/generate-pstack-harness-trees.mjs` | [`scripts/generate-pstack-harness-trees.mjs`](scripts/generate-pstack-harness-trees.mjs), upstream's script with the changes below |
 | `scripts/validate-plugins.mjs` | [`scripts/validate-plugins.mjs`](scripts/validate-plugins.mjs) |
 | `.github/workflows/validate-plugins.yml` | [`.github/workflows/validate-plugins.yml`](.github/workflows/validate-plugins.yml) |
 
-The generator downloads `pstack/` and upstream's Claude Code tree from cursor/plugins into a temporary directory. It lays [`src/`](src/) over `pstack/`, so `src/docs/harness/pi.md` sits beside upstream's `claude-code.md` and the four kept skills sit beside upstream's skills. It fails if upstream ever adds a file at a path that `src/` uses. It then generates the Pi tree, as upstream's generator generates the Claude Code tree. It also fails if the Pi tree differs from upstream's Claude Code tree in anything other than the host's name, the adapter, the three install and setup passages, links to the Claude Code adapter, and the files from `src/`, or if the Pi adapter's headings and Cursor rows differ from the Claude Code adapter's.
+The generator is upstream's `scripts/generate-pstack-harness-trees.mjs` with these changes for Pi:
+
+- It downloads `pstack/` from cursor/plugins `main` into a temporary directory instead of reading a local `pstack/`. It adds [`src/`](src/) to the download and fails if a path in `src/` already exists upstream.
+- It writes the tree to `harness/pstack/pi/` with the Pi adapter, `docs/harness/pi.md`, and the Pi adapter line.
+- It derives `package.json` from `plugin.json`, because Pi reads an npm manifest with a `pi` field where Claude Code reads `.claude-plugin/plugin.json`.
+- It fails if a skill would not load in Pi as intended: a missing description, a description over 1024 characters, a nested `SKILL.md`, or a loose Markdown file in `skills/`.
+
+Everything else is upstream's: which skills get the adapter line, the check that the adapter has a row for each Cursor name, the skill name rules, the link rewriting to GitHub `main`, the dangling-link check, and `--check`.
 
 ## Update from upstream
 
@@ -46,7 +52,7 @@ Generate from upstream's latest `main`:
 npm run generate
 ```
 
-The generator records the commit it used in the `upstream` field of `package.json`. Pass `--ref <commit>` to generate from another commit. Review the diff to `harness/` and `package.json`, then commit both.
+Review the diff to `harness/`, then commit it.
 
 ## Change the Pi tree
 
@@ -60,4 +66,4 @@ npm test
 node scripts/generate-pstack-harness-trees.mjs --check
 ```
 
-`--check` downloads the commit recorded in `package.json` and fails if `harness/` differs from what that commit generates. It needs network access.
+`--check` downloads upstream's `main` and fails if `harness/` differs from what it generates. It needs network access, and it fails after upstream changes `pstack/` until you regenerate.

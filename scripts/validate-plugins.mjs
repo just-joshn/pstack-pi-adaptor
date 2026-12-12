@@ -39,8 +39,9 @@ for (const source of sources) {
 	}
 	const manifest = loadJSON(manifestPath);
 	if (typeof manifest.name !== "string" || manifest.name === "") fail(`Plugin "${source}": package.json has no name`);
-	// Pi finds skills/ in a package without a `pi` field, as Claude Code finds them beside .claude-plugin/plugin.json.
-	if (manifest.pi !== undefined) fail(`Plugin "${source}": package.json has a pi field; Pi should discover skills/`);
+	// Pi loads a package's resources from its package.json `pi` field, as Claude Code loads .claude-plugin/plugin.json.
+	if (JSON.stringify(manifest.pi) !== JSON.stringify({ skills: ["./skills"] }))
+		fail(`Plugin "${source}": package.json's pi field should be { "skills": ["./skills"] }`);
 
 	const versions = ["package.json", "plugin.json"]
 		.map((path) => resolve(pluginDir, path))
