@@ -7,6 +7,7 @@ on:
       - "package-lock.json"
       - "**/plugin.json"
       - "pstack/**"
+      - "upstream/**"
       - "harness/**"
       - "scripts/**"
       - ".github/workflows/validate-plugins.yml"
@@ -38,5 +39,5 @@ jobs:
       - name: Test the Pi install
         run: npm test
 
-      - name: Check generated pstack harness trees
-        run: node scripts/generate-pstack-harness-trees.mjs --check
+      - name: Check upstream/ and the generated pstack harness tree
+        run: node scripts/sync-upstream.mjs --check

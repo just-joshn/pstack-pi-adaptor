@@ -37,6 +37,7 @@ Inspect `package.json`; use configured equivalent scripts. Do not assume missing
 | Lint/format | `npm run check` |
 | Manifests | `npm run validate` |
 | Generated tree | `node scripts/generate-pstack-harness-trees.mjs --check` |
+| Upstream copy and parity | `node scripts/sync-upstream.mjs --check` |
 | Tests | `npm test` |
 | Benchmarks | `npm run bench` |
 | Audit | `npm audit --audit-level=high` |

@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 
-import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import {
 	chmodSync,
 	copyFileSync,
+	cpSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -21,10 +20,9 @@ import { parseArgs } from "node:util";
 
 // Port of cursor/plugins scripts/generate-pstack-harness-trees.mjs at COMMIT. Upstream builds the Claude Code tree from
 // its own pstack/. This repository builds the Pi tree from upstream's pstack/ at COMMIT plus this repository's Pi adapter.
-const COMMIT = "c6a1d764ee9eb0308ee099e17c04e566c76128b9";
-const SHA256 = "c652dc57682658e701930646d270b9979e30b0e0af619a39d79f4cfdd0e1f52d";
-const ARCHIVE_URL = `https://codeload.github.com/cursor/plugins/tar.gz/${COMMIT}`;
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+// upstream/ holds only pstack/ and cursor-team-kit/, vendored by scripts/sync-upstream.mjs at this commit.
+const COMMIT = JSON.parse(readFileSync(join(ROOT, "upstream", "source.json"), "utf8")).commit;
 const OUT = join(ROOT, "harness", "pstack");
 const TREE = "pi";
 const ADAPTER = "docs/harness/pi.md";
@@ -82,11 +80,11 @@ function hostText(path, text) {
 }
 const README = `# pstack harness tree
 
-This folder is generated from \`pstack/skills\`, \`pstack/agents\`, \`pstack/${GUIDE}\`, \`pstack/README.md\`, \`pstack/LICENSE\`, and \`pstack/plugin.json\` in [cursor/plugins@${COMMIT.slice(0, 7)}](${GITHUB}/tree/${COMMIT}/pstack), and from this repository's \`pstack/${ADAPTER}\`. Do not edit it by hand.
+This folder is generated from \`upstream/pstack/\`, a copy of [cursor/plugins@${COMMIT.slice(0, 7)}](${GITHUB}/tree/${COMMIT}/pstack)'s \`pstack/skills\`, \`pstack/agents\`, \`pstack/${GUIDE}\`, \`pstack/README.md\`, \`pstack/LICENSE\`, and \`pstack/plugin.json\`, and from this repository's \`pstack/${ADAPTER}\`. Do not edit it by hand.
 
 Pi installs \`${TREE}/\`. The tree leaves out the rest of upstream's \`pstack/\`, such as \`pstack/automations\`, \`pstack/assets\`, and \`pstack/${UPSTREAM_ADAPTER}\`. A relative link to a pstack file that the tree leaves out points at that file on GitHub at the pinned commit instead.
 
-After editing those sources, run \`${COMMAND}\` from the repository root and commit the result.
+After editing \`pstack/${ADAPTER}\`, run \`${COMMAND}\` from the repository root and commit the result. To move to a newer upstream commit, run \`node scripts/sync-upstream.mjs main\`.
 `;
 
 const TERMS = [
@@ -119,25 +117,12 @@ const TERMS = [
 const ROUTE_KEY = "Run another pstack skill";
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-const { values } = parseArgs({ options: { archive: { type: "string" }, check: { type: "boolean" } } });
-
-async function readArchive() {
-	const bytes = values.archive
-		? readFileSync(values.archive)
-		: Buffer.from(await (await fetch(ARCHIVE_URL, { signal: AbortSignal.timeout(90_000) })).arrayBuffer());
-	const digest = createHash("sha256").update(bytes).digest("hex");
-	if (digest !== SHA256) throw new Error(`${values.archive ?? ARCHIVE_URL} has SHA-256 ${digest}, not ${SHA256}`);
-	return bytes;
-}
+const { values } = parseArgs({ options: { check: { type: "boolean" }, "upstream-tree": { type: "string" } } });
 
 // Upstream's pstack/ at COMMIT, with this repository's adapter added where upstream keeps its own.
 const SOURCE = mkdtempSync(join(tmpdir(), "pstack-source-"));
 process.on("exit", () => rmSync(SOURCE, { recursive: true, force: true }));
-const members = [`plugins-${COMMIT}/pstack`, `plugins-${COMMIT}/${UPSTREAM_TREE}`];
-execFileSync("tar", ["-xzpf", "-", "-C", SOURCE, "--strip-components", "1", "--", ...members], {
-	input: await readArchive(),
-	timeout: 60_000,
-});
+cpSync(join(ROOT, "upstream", "pstack"), join(SOURCE, "pstack"), { recursive: true });
 const PSTACK = join(SOURCE, "pstack");
 const SKILLS = join(PSTACK, "skills");
 const upstreamAdapter = readFileSync(join(PSTACK, UPSTREAM_ADAPTER), "utf8");
@@ -281,36 +266,40 @@ if (dangling.length > 0) process.exit(1);
 
 // Apart from the adapter, the Pi tree is upstream's Claude Code tree with the host's name changed. Its manifest and adapter
 // take the Claude Code ones' places, and links to the Claude Code adapter, which the Pi tree leaves out, point at GitHub.
-const HOST_PATHS = { ".claude-plugin/plugin.json": "package.json", [UPSTREAM_ADAPTER]: ADAPTER };
-const upstream = new Map(
-	walk(join(SOURCE, UPSTREAM_TREE)).map((path) => {
-		const name = relative(join(SOURCE, UPSTREAM_TREE), path);
-		return [HOST_PATHS[name] ?? name, { name, ...file(path) }];
-	}),
-);
-// Upstream links omitted files to `main`. This tree links them to COMMIT, which is what `main` was when it was pinned.
-const pinned = (text) =>
-	text
-		.replaceAll(`${GITHUB}/blob/${COMMIT}/`, `${GITHUB}/blob/main/`)
-		.replaceAll(`${GITHUB}/tree/${COMMIT}/`, `${GITHUB}/tree/main/`);
-function port(path, text) {
-	return hostText(path, text)
-		.replace(UPSTREAM_NOTICE, NOTICE)
-		.replace(LINK, (link, href) => {
-			if (posix.join(posix.dirname(path), href.replace(/[#?].*/, "")) !== UPSTREAM_ADAPTER) return link;
-			return `](${GITHUB}/blob/main/pstack/${UPSTREAM_ADAPTER}${href.slice(href.search(/[#?]|$/))})`;
-		});
+if (values["upstream-tree"]) {
+	const HOST_PATHS = { ".claude-plugin/plugin.json": "package.json", [UPSTREAM_ADAPTER]: ADAPTER };
+	const upstream = new Map(
+		walk(values["upstream-tree"]).map((path) => {
+			const name = relative(values["upstream-tree"], path);
+			return [HOST_PATHS[name] ?? name, { name, ...file(path) }];
+		}),
+	);
+	// Upstream links omitted files to `main`. This tree links them to COMMIT, which is what `main` was when it was pinned.
+	const pinned = (text) =>
+		text
+			.replaceAll(`${GITHUB}/blob/${COMMIT}/`, `${GITHUB}/blob/main/`)
+			.replaceAll(`${GITHUB}/tree/${COMMIT}/`, `${GITHUB}/tree/main/`);
+	function port(path, text) {
+		return hostText(path, text)
+			.replace(UPSTREAM_NOTICE, NOTICE)
+			.replace(LINK, (link, href) => {
+				if (posix.join(posix.dirname(path), href.replace(/[#?].*/, "")) !== UPSTREAM_ADAPTER) return link;
+				return `](${GITHUB}/blob/main/pstack/${UPSTREAM_ADAPTER}${href.slice(href.search(/[#?]|$/))})`;
+			});
+	}
+	const unported = [...new Set([...upstream.keys(), ...files.keys()])].sort().filter((path) => {
+		const [want, have] = [upstream.get(path), files.get(path)];
+		if (!want || !have || want.executable !== have.executable) return true;
+		if (path === ADAPTER) return false;
+		if (!path.endsWith(".md")) return !want.bytes.equals(have.bytes);
+		return port(path, want.bytes.toString("utf8")) !== pinned(have.bytes.toString("utf8"));
+	});
+	for (const path of unported)
+		console.log(
+			`FAIL harness/pstack/${TREE}/${path} differs from ${UPSTREAM_TREE}/${upstream.get(path)?.name ?? path}`,
+		);
+	if (unported.length > 0) process.exit(1);
 }
-const unported = [...new Set([...upstream.keys(), ...files.keys()])].sort().filter((path) => {
-	const [want, have] = [upstream.get(path), files.get(path)];
-	if (!want || !have || want.executable !== have.executable) return true;
-	if (path === ADAPTER) return false;
-	if (!path.endsWith(".md")) return !want.bytes.equals(have.bytes);
-	return port(path, want.bytes.toString("utf8")) !== pinned(have.bytes.toString("utf8"));
-});
-for (const path of unported)
-	console.log(`FAIL harness/pstack/${TREE}/${path} differs from ${UPSTREAM_TREE}/${upstream.get(path)?.name ?? path}`);
-if (unported.length > 0) process.exit(1);
 
 if (values.check) {
 	const onDisk = new Map(existsSync(OUT) ? walk(OUT).map((path) => [relative(OUT, path), file(path)]) : []);
