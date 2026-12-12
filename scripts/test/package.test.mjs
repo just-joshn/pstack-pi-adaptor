@@ -20,12 +20,11 @@ function exec(...args) {
 }
 const root = resolve(import.meta.dirname, "../..");
 const tree = join(root, "harness/pstack/pi");
-const teamKit = join(root, "harness/cursor-team-kit/pi");
 const piPackage = join(root, "node_modules/@earendil-works/pi-coding-agent");
 const pi = join(piPackage, JSON.parse(await readFile(join(piPackage, "package.json"), "utf8")).bin.pi);
 const model = ["--offline", "--model", "fixture/parent", "--no-session"];
 const skillsIn = async (dir) => (await readdir(join(dir, "skills"))).map((name) => `skill:${name}`);
-const [pstackSkills, teamKitSkills] = [await skillsIn(tree), await skillsIn(teamKit)];
+const skills = await skillsIn(tree);
 const temps = [];
 let endpoint;
 
@@ -98,10 +97,7 @@ async function checkTeamKit(installed) {
 	const user = await invoke(installed, "deslop");
 	assert.match(user, /# Remove AI code slop[\s\S]*INVOKED/);
 	const location = user.match(/<skill name="deslop" location="([^"]+)">/)[1];
-	assert.match(location, /harness\/cursor-team-kit\/pi\/skills\/deslop\/SKILL\.md$/);
-	for (const path of ["docs/harness/pi.md", "agents/ci-watcher.md", "README.md"]) {
-		assert.ok(existsSync(resolve(dirname(location), "../..", path)), path);
-	}
+	assert.match(location, /harness\/pstack\/pi\/skills\/deslop\/SKILL\.md$/);
 }
 
 before(async () => {
@@ -116,17 +112,12 @@ after(async () => {
 
 test("Pi installs the pstack tree on its own", async () => {
 	const installed = await install(tree);
-	assert.deepEqual(await listed(installed), [...pstackSkills].sort());
+	assert.deepEqual(await listed(installed), [...skills].sort());
 	await checkPstack(installed);
-});
-
-test("Pi installs the cursor-team-kit tree on its own", async () => {
-	const installed = await install(teamKit);
-	assert.deepEqual(await listed(installed), [...teamKitSkills].sort());
 	await checkTeamKit(installed);
 });
 
-test("Pi installs the repository package, which points at both trees", async () => {
+test("Pi installs the repository package, which points at the pstack tree", async () => {
 	const npm = process.env.npm_execpath;
 	assert.ok(npm && isAbsolute(npm), "Run npm test so npm_execpath points to the npm CLI.");
 	const installed = await install(async (temp) => {
@@ -135,7 +126,7 @@ test("Pi installs the repository package, which points at both trees", async () 
 		await exec("tar", ["-xzf", join(temp, filename), "-C", temp]);
 		return join(temp, "package");
 	});
-	assert.deepEqual(await listed(installed), [...pstackSkills, ...teamKitSkills].sort());
+	assert.deepEqual(await listed(installed), [...skills].sort());
 	await checkPstack(installed);
 	await checkTeamKit(installed);
 });
