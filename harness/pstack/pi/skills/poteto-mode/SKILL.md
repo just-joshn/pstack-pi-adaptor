@@ -8,7 +8,7 @@ color: yellow
 
 # Poteto mode
 
-In Pi, read [the Pi adapter](../../docs/harness/pi.md) once per session before you follow this skill. The Pi adapter overrides Cursor-specific tools, paths, and instructions.
+In Pi, read [the Pi adapter](../../docs/harness/pi.md) once per session before you follow this skill. It maps the Cursor names in pstack skills to Pi.
 
 Bundled skills live at `../<name>/SKILL.md` from this file, so put this file's absolute path in every `poteto-agent` prompt.
 

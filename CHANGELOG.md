@@ -2,10 +2,10 @@
 
 ## [2.0.0]
 
-- Rebuild the package for Pi 1.10.0. Invoke skills with Pi's native `/skill:<name>` command.
-- Put the Pi adaptor under `harness/pstack/pi/`. The guide is at `harness/pstack/pi/docs/harness/pi.md`.
-- Add bounded Pi workers with per-call model selection and parent tool checks.
-- Add Pi dialogs, a worker model catalog, and a current-session transcript locator.
-- This is a breaking rebuild. Workers run within the parent turn. Detached workers, worker resume handles, and cloud provisioning are outside the supported contract.
+- Port pstack to Pi the way cursor/plugins ports it to Claude Code. The package installs upstream's skills, agents, guide, and README from `harness/pstack/pi/` and adds no Pi extension.
+- Map each Cursor name to a Pi built-in in the [Pi adapter](harness/pstack/pi/docs/harness/pi.md). Subagents are `pi --print` children that `bash` starts. Questions are asked in plain text. Workflows read the model rule from `~/.pi/agent/pstack-models.md`.
+- Invoke skills with Pi's native `/skill:<name>` command. Install with `pi install git:github.com/just-joshn/pstack-pi-adaptor`, or install `harness/pstack/pi/` directly.
+- Generate the tree from cursor/plugins at `c6a1d764`. The generator fails if the tree differs from upstream's Claude Code tree in anything but the host. `npm run validate` checks the manifests.
+- This is a breaking release. It removes the 1.0.0 extension and its tools (`pstack_task`, `pstack_task_status`, `pstack_todo`, `pstack_ask`, and `pstack_models`), and it removes the GitHub release automation.
 
 See [npm](https://www.npmjs.com/package/@justjoshn/pstack-pi-adaptor?activeTab=versions) and [GitHub releases](https://github.com/just-joshn/pstack-pi-adaptor/releases) for earlier releases.

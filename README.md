@@ -1,32 +1,51 @@
 # pstack for Pi
 
-This Pi package installs the upstream pstack skills, playbooks, and guides. It adds Pi tools for delegation, model selection, questions, and locating the current session transcript.
+This repository ports [cursor/plugins](https://github.com/cursor/plugins)' Claude Code adaptor for pstack to [Pi](https://pi.dev). It builds the Pi tree the way upstream builds the Claude Code tree, and it adds no code to Pi.
 
 ## Install
 
-Use Pi 1.10.0. The npm distribution of Pi requires Node 22.19.0 or newer. This package is verified on macOS arm64.
-
-Install the package directory with Pi:
+Use Pi 1.10.0 with Node 22.19.0 or newer. Install the repository:
 
 ```sh
-pi install /absolute/path/to/pstack-pi-adaptor-rebuild
-pi list
+pi install git:github.com/just-joshn/pstack-pi-adaptor
 ```
 
-To install from the npm tarball, extract it first. Pi's documented local installer takes the extracted directory:
+To install from a checkout, install the plugin tree:
 
 ```sh
-mkdir -p "$HOME/.local/share/pstack-pi-adaptor"
-tar -xzf justjoshn-pstack-pi-adaptor-2.0.0.tgz -C "$HOME/.local/share/pstack-pi-adaptor"
-pi install "$HOME/.local/share/pstack-pi-adaptor/package"
+pi install ./harness/pstack/pi
 ```
 
-In Pi, start with `/skill:poteto-mode` or `/skill:poteto-help`. Use `/skill:setup-pstack` to configure worker models. Run `/reload` if Pi is already open. See the [Pi adaptor guide](harness/pstack/pi/docs/harness/pi.md) for tool names and differences from the shared instructions.
+If Pi is already open, run `/reload`. Start with `/skill:poteto-mode` or `/skill:poteto-help`. Run `/skill:setup-pstack` to choose worker models. The [Pi adapter](harness/pstack/pi/docs/harness/pi.md) maps the Cursor names in pstack skills to Pi.
 
-## Repository layout
+## How the port lines up
 
-- [`harness/pstack/pi/`](harness/pstack/pi/) mirrors upstream's Claude Code tree with the Pi guide, skills, agents, and shared docs.
-- [`scripts/`](scripts/) generates and validates the Pi tree.
-- [`src/`](src/) contains the Pi extension. The root `package.json` declares both the extension and the harness skills. Pi provides the declared peer dependencies.
+| Claude Code adaptor in cursor/plugins | Pi adaptor in this repository |
+| --- | --- |
+| `.claude-plugin/marketplace.json` points at `harness/pstack/claude-code` | `package.json` `pi.skills` points at `harness/pstack/pi/skills` |
+| `harness/pstack/claude-code/.claude-plugin/plugin.json`, a copy of `pstack/plugin.json` | `harness/pstack/pi/package.json`, a copy of `pstack/plugin.json` |
+| `harness/pstack/claude-code/plugin.json` | `harness/pstack/pi/plugin.json` |
+| `README.md`, `LICENSE`, `agents/`, `docs/guide/`, and `skills/` from `pstack/` | The same files from `pstack/` |
+| The adapter line in 23 skills | The same line in the same 23 skills, with Pi in place of Claude Code |
+| `pstack/docs/harness/claude-code.md` | [`pstack/docs/harness/pi.md`](pstack/docs/harness/pi.md), with the same sections and Cursor rows |
+| `harness/pstack/README.md` | `harness/pstack/README.md` |
+| `scripts/generate-pstack-harness-trees.mjs` | [`scripts/generate-pstack-harness-trees.mjs`](scripts/generate-pstack-harness-trees.mjs) |
+| `scripts/validate-plugins.mjs` | [`scripts/validate-plugins.mjs`](scripts/validate-plugins.mjs) |
+| `.github/workflows/validate-plugins.yml` | [`.github/workflows/validate-plugins.yml`](.github/workflows/validate-plugins.yml) |
 
-See [VERIFICATION.md](VERIFICATION.md) for checks and regeneration.
+The generator reads upstream's `pstack/` from cursor/plugins at commit `c6a1d764`, which it checks by SHA-256. It fails if the Pi tree differs from upstream's Claude Code tree in anything other than the host's name, the adapter, and links to the Claude Code adapter. It also fails if the Pi adapter's headings and Cursor rows differ from the Claude Code adapter's.
+
+## Change the Pi tree
+
+Do not edit `harness/pstack/` by hand. Edit `pstack/docs/harness/pi.md` or the generator, then regenerate and check:
+
+```sh
+npm ci --ignore-scripts
+npm run generate
+npm run validate
+npm run check
+npm test
+node scripts/generate-pstack-harness-trees.mjs --check
+```
+
+The generator downloads the pinned archive. To work offline, pass a downloaded copy with `--archive <path>`.

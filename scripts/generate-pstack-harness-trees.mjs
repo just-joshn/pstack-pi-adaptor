@@ -1,227 +1,291 @@
+#!/usr/bin/env node
+
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
 	chmodSync,
-	lstatSync,
+	copyFileSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
-	renameSync,
 	rmSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, posix, resolve } from "node:path";
+import { dirname, join, posix, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
+// Port of cursor/plugins scripts/generate-pstack-harness-trees.mjs at COMMIT. Upstream builds the Claude Code tree from
+// its own pstack/. This repository builds the Pi tree from upstream's pstack/ at COMMIT plus this repository's Pi adapter.
 const COMMIT = "c6a1d764ee9eb0308ee099e17c04e566c76128b9";
 const SHA256 = "c652dc57682658e701930646d270b9979e30b0e0af619a39d79f4cfdd0e1f52d";
 const ARCHIVE_URL = `https://codeload.github.com/cursor/plugins/tar.gz/${COMMIT}`;
-const PI_TREE = fileURLToPath(new URL("../harness/pstack/pi", import.meta.url));
-const SHARED_PATHS = ["LICENSE", "README.md", "agents", "docs/guide", "skills"];
-const PI_GUIDE = "docs/harness/pi.md";
-const CLAUDE_GUIDE = "docs/harness/claude-code.md";
-const CLAUDE_NOTICE = `In Claude Code, read [the Claude Code adapter](../../${CLAUDE_GUIDE}) once per session before you follow this skill. It maps the Cursor names in pstack skills to Claude Code.`;
-const PI_NOTICE = `In Pi, read [the Pi adapter](../../${PI_GUIDE}) once per session before you follow this skill. The Pi adapter overrides Cursor-specific tools, paths, and instructions.`;
-const USAGE = `Usage: node scripts/generate-pstack-harness-trees.mjs --archive <plugins.tar.gz> [--out <directory>] [--check]
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const OUT = join(ROOT, "harness", "pstack");
+const TREE = "pi";
+const ADAPTER = "docs/harness/pi.md";
+const UPSTREAM_TREE = "harness/pstack/claude-code";
+const UPSTREAM_ADAPTER = "docs/harness/claude-code.md";
+const GUIDE = "docs/guide";
+const MANIFESTS = ["plugin.json", "package.json"];
+const COMMAND = "node scripts/generate-pstack-harness-trees.mjs";
+const GITHUB = "https://github.com/cursor/plugins";
+const LINK = /\]\(([^)\s]+)\)/g;
+const UPSTREAM_NOTICE =
+	`In Claude Code, read [the Claude Code adapter](../../${UPSTREAM_ADAPTER}) once per session before you follow this skill. ` +
+	"It maps the Cursor names in pstack skills to Claude Code.";
+const NOTICE = UPSTREAM_NOTICE.replaceAll("Claude Code", "Pi").replace(UPSTREAM_ADAPTER, ADAPTER);
+const README = `# pstack harness tree
 
-curl --fail --location '${ARCHIVE_URL}' --output plugins.tar.gz
-SHA-256: ${SHA256}
+This folder is generated from \`pstack/skills\`, \`pstack/agents\`, \`pstack/${GUIDE}\`, \`pstack/README.md\`, \`pstack/LICENSE\`, and \`pstack/plugin.json\` in [cursor/plugins@${COMMIT.slice(0, 7)}](${GITHUB}/tree/${COMMIT}/pstack), and from this repository's \`pstack/${ADAPTER}\`. Do not edit it by hand.
 
-The default output is harness/pstack/pi/. The generator leaves ${PI_GUIDE} alone and refuses unknown entries.`;
+Pi installs \`${TREE}/\`. The tree leaves out the rest of upstream's \`pstack/\`, such as \`pstack/automations\`, \`pstack/assets\`, and \`pstack/${UPSTREAM_ADAPTER}\`. A relative link to a pstack file that the tree leaves out points at that file on GitHub at the pinned commit instead.
 
-const PI_INSTALL = `## install
-
-Use Pi 1.10.0 with Node 22.19.0 or newer. From the root of the Pi adaptor repository, run:
-
-\`\`\`sh
-pi install "$PWD"
-pi list
-\`\`\`
-
-To install from a local npm tarball, extract it and install the package directory:
-
-\`\`\`sh
-mkdir -p "$HOME/.local/share/pstack-pi-adaptor"
-tar -xzf justjoshn-pstack-pi-adaptor-2.0.0.tgz -C "$HOME/.local/share/pstack-pi-adaptor"
-pi install "$HOME/.local/share/pstack-pi-adaptor/package"
-\`\`\`
-
-Run \`/skill:setup-pstack\` for model setup and \`/skill:poteto-mode\` to start a workflow. If Pi is already open, run \`/reload\`. The shared examples below use Cursor names. The [Pi adaptor guide](./${PI_GUIDE}) maps them to Pi.
-
-See [VERIFICATION.md](../../../VERIFICATION.md) for package checks and regeneration.
-
+After editing those sources, run \`${COMMAND}\` from the repository root and commit the result.
 `;
 
-function readArchive(path) {
-	const metadata = lstatSync(path);
-	if (!metadata.isFile() || metadata.size > 32 * 1024 * 1024) {
-		throw new Error("Expected a regular source archive of at most 32 MiB.");
-	}
-	const bytes = readFileSync(path);
+const TERMS = [
+	{ key: "`Task`", re: /`Task`|\bTask (tool|subagent|call)/ },
+	{ key: "`AskQuestion`", re: /AskQuestion/ },
+	{ key: "todolist", re: /\btodo ?list\b/i },
+	{ key: "generalPurpose", re: /generalPurpose/ },
+	{ key: "poteto-agent", re: /poteto-agent/ },
+	{ key: "comment-sicko", re: /comment-sicko/ },
+	{ key: "`readonly: true`", re: /readonly: (true|false)|readonly\/Ask/ },
+	{ key: '`environment: "cloud"`', re: /environment: "(cloud|local)"/ },
+	{ key: "cloud_base_branch", re: /cloud_base_branch/ },
+	{ key: "`run_in_background: true`", re: /run_in_background/ },
+	{ key: "`resume`", re: /`resume`/ },
+	{ key: "`file_attachments`", re: /file_attachments/ },
+	{ key: "claude-", re: /\bclaude-[a-z]+-\d/ },
+	{ key: "grok-", re: /\bgrok-\d/ },
+	{ key: "gpt-", re: /\bgpt-\d/ },
+	{ key: "inherit-parent", re: /inherit-parent/ },
+	{ key: "pstack-models.mdc", re: /pstack-models\.mdc/ },
+	{ key: ".cursor/skills/", re: /\.cursor\/skills/ },
+	{ key: "~/.cursor/plugins/", re: /\.cursor\/plugins|\.cursor-plugin/ },
+	{ key: ".cursor/rules/", re: /\.cursor\/rules|always-applied rule/ },
+	{ key: "agent-transcripts", re: /agent-transcripts|\.cursor\/projects/ },
+	{
+		key: "Cursor-only features",
+		re: /Bugbot|Cursor [Aa]utomation|cursor\.(sh|com)\/automations|[Cc]loud [Aa]gent|built-in PR tool/,
+	},
+];
+const ROUTE_KEY = "Run another pstack skill";
+const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+const { values } = parseArgs({ options: { archive: { type: "string" }, check: { type: "boolean" } } });
+
+async function readArchive() {
+	const bytes = values.archive
+		? readFileSync(values.archive)
+		: Buffer.from(await (await fetch(ARCHIVE_URL, { signal: AbortSignal.timeout(90_000) })).arrayBuffer());
 	const digest = createHash("sha256").update(bytes).digest("hex");
-	if (digest !== SHA256) throw new Error(`Source archive SHA-256 mismatch: ${digest}`);
+	if (digest !== SHA256) throw new Error(`${values.archive ?? ARCHIVE_URL} has SHA-256 ${digest}, not ${SHA256}`);
 	return bytes;
 }
 
-function executable(metadata) {
-	return (metadata.mode & 0o111) !== 0;
+// Upstream's pstack/ at COMMIT, with this repository's adapter added where upstream keeps its own.
+const SOURCE = mkdtempSync(join(tmpdir(), "pstack-source-"));
+process.on("exit", () => rmSync(SOURCE, { recursive: true, force: true }));
+const members = [`plugins-${COMMIT}/pstack`, `plugins-${COMMIT}/${UPSTREAM_TREE}`];
+execFileSync("tar", ["-xzpf", "-", "-C", SOURCE, "--strip-components", "1", "--", ...members], {
+	input: await readArchive(),
+	timeout: 60_000,
+});
+const PSTACK = join(SOURCE, "pstack");
+const SKILLS = join(PSTACK, "skills");
+const upstreamAdapter = readFileSync(join(PSTACK, UPSTREAM_ADAPTER), "utf8");
+mkdirSync(dirname(join(PSTACK, ADAPTER)), { recursive: true });
+copyFileSync(join(ROOT, "pstack", ADAPTER), join(PSTACK, ADAPTER));
+
+function walk(dir) {
+	return readdirSync(dir).flatMap((name) => {
+		if (name === ".DS_Store" || name === "node_modules") return [];
+		const path = join(dir, name);
+		return statSync(path).isDirectory() ? walk(path) : [path];
+	});
 }
 
-function readCanonicalFiles(pstack) {
-	const files = new Map();
-	function visit(path) {
-		const disk = join(pstack, path);
-		const metadata = lstatSync(disk);
-		if (metadata.isDirectory()) {
-			for (const name of readdirSync(disk).sort()) visit(`${path}/${name}`);
-		} else if (metadata.isFile()) {
-			files.set(path, { bytes: readFileSync(disk), executable: executable(metadata) });
-		} else {
-			throw new Error(`Unexpected source file type: ${path}`);
-		}
+function file(path) {
+	return { bytes: readFileSync(path), executable: (statSync(path).mode & 0o111) !== 0 };
+}
+
+const skills = readdirSync(SKILLS).filter((name) => existsSync(join(SKILLS, name, "SKILL.md")));
+
+function classify(skill) {
+	const dir = join(SKILLS, skill);
+	const others = skills.filter((name) => name !== skill).join("|");
+	const route = new RegExp(`the \\*\\*(?<bold>${others})\\*\\* skill|\`/(?<command>${others})\``, "g");
+	const linksToSkill = (line, name) => line.includes(`(../${name}/`);
+	const namesBareSkill = (line) =>
+		[...line.matchAll(route)].some(({ groups }) => !linksToSkill(line, groups.bold ?? groups.command));
+	const usesCursorNames = new Set();
+	for (const path of walk(dir).filter((path) => path.endsWith(".md"))) {
+		const text = readFileSync(path, "utf8");
+		for (const term of TERMS) if (term.re.test(text)) usesCursorNames.add(term.key);
+		if (text.split("\n").some(namesBareSkill)) usesCursorNames.add(ROUTE_KEY);
 	}
-	for (const path of SHARED_PATHS) visit(path);
-	return files;
+	const text = readFileSync(join(dir, "SKILL.md"), "utf8");
+	const wrap = usesCursorNames.size > 0 && /^# /m.test(text);
+	return { usesCursorNames, wrap };
 }
 
-function directoriesOf(files) {
-	const directories = new Set([""]);
-	for (const path of [...files.keys(), PI_GUIDE]) {
-		for (let parent = posix.dirname(path); parent !== "."; parent = posix.dirname(parent)) directories.add(parent);
+// The headings and Cursor column of an adapter, with the host's name removed.
+function outline(text, host) {
+	return text
+		.split("\n")
+		.filter((line) => /^#+ /.test(line) || (/^\| /.test(line) && !/^\| -/.test(line)))
+		.map((line) => (line.startsWith("#") ? line : line.split(" | ")[0]).replaceAll(host, "<host>"));
+}
+
+const classes = new Map(skills.map((skill) => [skill, classify(skill)]));
+const problems = [];
+const users = new Map();
+for (const [skill, { usesCursorNames, wrap }] of classes) {
+	if (usesCursorNames.size > 0 && !wrap) problems.push(`skills/${skill}/SKILL.md uses Cursor names but has no H1`);
+	for (const key of usesCursorNames) users.set(key, [...(users.get(key) ?? []), skill]);
+	// Pi lists a skill by its frontmatter `name` and runs it as `/skill:<name>`. The Agent Skills spec limits both to SKILL_NAME.
+	const frontmatter = readFileSync(join(SKILLS, skill, "SKILL.md"), "utf8").match(/^---\n([\s\S]*?)\n---/)?.[1] ?? "";
+	const name = frontmatter
+		.match(/^name:(.*)$/m)?.[1]
+		.trim()
+		.replace(/^(["'])(.*)\1$/, "$2");
+	if (name !== skill)
+		problems.push(`skills/${skill}/SKILL.md has name ${JSON.stringify(name ?? "")}, not its folder name ${skill}`);
+	if (!SKILL_NAME.test(skill) || skill.length > 64)
+		problems.push(`skills/${skill} is not lowercase words joined by hyphens, at most 64 characters`);
+}
+const adapter = readFileSync(join(PSTACK, ADAPTER), "utf8");
+for (const [key, using] of users) {
+	if (!adapter.includes(key)) problems.push(`Pi adapter has no row for ${key}, used by ${using.join(", ")}`);
+}
+// The Pi adapter maps exactly the Cursor names that the Claude Code adapter maps, in the same sections and order.
+const [want, have] = [outline(upstreamAdapter, "Claude Code"), outline(adapter, "Pi")];
+for (let i = 0; i < Math.max(want.length, have.length); i++) {
+	if (want[i] !== have[i]) {
+		problems.push(
+			`Pi adapter line ${JSON.stringify(have[i])} should be ${JSON.stringify(want[i])}, as in claude-code.md`,
+		);
+		break;
 	}
-	return directories;
+}
+for (const problem of problems) console.log(`FAIL ${problem}`);
+if (problems.length > 0) process.exit(1);
+
+// The pstack-relative path that a relative link in `from` points at, if that path exists.
+function resolve(from, href) {
+	const target = href.replace(/[#?].*/, "");
+	if (!target || /^[a-z][a-z0-9+.-]*:/i.test(target)) return undefined;
+	const path = posix.join(posix.dirname(from), target).replace(/\/$/, "");
+	return existsSync(join(PSTACK, path)) ? path : undefined;
 }
 
-function render(pstack, claudeSkills) {
-	const files = readCanonicalFiles(pstack);
-	const directories = directoriesOf(files);
+function has(files, path) {
+	return files.has(path) || [...files.keys()].some((key) => key.startsWith(`${path}/`));
+}
+
+function render() {
+	// Skills read the adapter, the guide, and the README at runtime, so Pi never fetches them.
+	const copies = [
+		...walk(SKILLS),
+		...walk(join(PSTACK, "agents")),
+		...walk(join(PSTACK, GUIDE)),
+		join(PSTACK, ADAPTER),
+		join(PSTACK, "README.md"),
+	];
+	const files = new Map(copies.map((path) => [relative(PSTACK, path), file(path)]));
+	for (const [skill, { wrap }] of classes) {
+		const path = `skills/${skill}/SKILL.md`;
+		const text = files.get(path).bytes.toString("utf8");
+		if (wrap) files.get(path).bytes = Buffer.from(text.replace(/^(# .*)\n+/m, `$1\n\n${NOTICE}\n\n`));
+	}
+	files.set("LICENSE", file(join(PSTACK, "LICENSE")));
+	for (const manifest of MANIFESTS) files.set(manifest, file(join(PSTACK, "plugin.json")));
 	for (const [path, entry] of files) {
 		if (!path.endsWith(".md")) continue;
-		const canonical = entry.bytes.toString("utf8");
-		let body = canonical;
-		if (path === "README.md") body = body.replace(/^## install\n[\s\S]*?(?=^## get started\n)/m, PI_INSTALL);
-		if (/^skills\/[^/]+\/SKILL\.md$/.test(path)) {
-			const claude = readFileSync(join(claudeSkills, path.slice("skills/".length)), "utf8");
-			const heading = /^(# .*)\n/m;
-			if (claude.includes(`\n${CLAUDE_NOTICE}\n`)) {
-				const h1 = body.match(heading)?.[1];
-				if (!h1 || !claude.includes(`\n${h1}\n\n${CLAUDE_NOTICE}\n`)) {
-					throw new Error(`Upstream adapter notice does not follow the canonical H1: ${path}`);
-				}
-				body = body.replace(heading, `$1\n\n${PI_NOTICE}\n`);
-			}
-		}
-		body = body.replace(/(\]\(<?)([^)\s>]+)(>?)(?=[)\s])/g, (link, open, href, close) => {
-			const suffixIndex = href.search(/[?#]|$/);
-			const relative = href.slice(0, suffixIndex);
-			if (!relative || /^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(relative)) return link;
-			const target = posix.join(posix.dirname(path), relative).replace(/\/$/, "");
-			if (target === ".." || target.startsWith("../") || files.has(target) || directories.has(target)) return link;
-			const omitted = lstatSync(join(pstack, target), { throwIfNoEntry: false });
-			if (!omitted) return link;
-			const kind = omitted.isDirectory() ? "tree" : "blob";
-			return `${open}https://github.com/cursor/plugins/${kind}/${COMMIT}/pstack/${target}${href.slice(suffixIndex)}${close}`;
+		const text = entry.bytes.toString("utf8").replace(LINK, (link, href) => {
+			const target = resolve(path, href);
+			if (!target || target.split("/")[0] === ".." || has(files, target)) return link;
+			const kind = statSync(join(PSTACK, target)).isDirectory() ? "tree" : "blob";
+			return `](${GITHUB}/${kind}/${COMMIT}/pstack/${target}${href.slice(href.search(/[#?]|$/))})`;
 		});
-		if (body !== canonical) entry.bytes = Buffer.from(body);
+		entry.bytes = Buffer.from(text);
 	}
 	return files;
 }
 
-function generateExpected(archive) {
-	const source = mkdtempSync(join(tmpdir(), "pstack-source-"));
-	try {
-		const pstack = `plugins-${COMMIT}/pstack`;
-		const claudeSkills = `plugins-${COMMIT}/harness/pstack/claude-code/skills`;
-		execFileSync("/usr/bin/tar", ["-xzpf", "-", "-C", source, "--", pstack, claudeSkills], {
-			env: { PATH: "/usr/bin:/bin" },
-			input: archive,
-			timeout: 60_000,
-		});
-		return render(join(source, pstack), join(source, claudeSkills));
-	} finally {
-		rmSync(source, { recursive: true, force: true });
+// Pi installs only the tree, so a relative link that works from pstack/ has to work inside the tree too.
+// Links to pstack files that the tree leaves out already point at GitHub, so a failure here is a link that leaves pstack/.
+const files = render();
+const rendered = new Map([["README.md", { bytes: Buffer.from(README), executable: false }]]);
+const dangling = [];
+for (const [path, entry] of files) {
+	rendered.set(`${TREE}/${path}`, entry);
+	if (!path.endsWith(".md")) continue;
+	for (const [, href] of entry.bytes.toString("utf8").matchAll(LINK)) {
+		const target = resolve(path, href);
+		if (target && !has(files, target))
+			dangling.push(`harness/pstack/${TREE}/${path} links to ${href}, which is not in the tree`);
 	}
 }
+for (const link of dangling) console.log(`FAIL ${link}`);
+if (dangling.length > 0) process.exit(1);
 
-function compare(out, expected) {
-	const drift = new Map([...expected.keys()].map((path) => [path, "missing"]));
-	const unknown = [];
-	const directories = directoriesOf(expected);
-	function visit(path) {
-		const disk = join(out, path);
-		const metadata = lstatSync(disk);
-		if (path === PI_GUIDE && metadata.isFile()) return;
-		if (metadata.isDirectory() && directories.has(path)) {
-			for (const name of readdirSync(disk).sort()) visit(path ? `${path}/${name}` : name);
-		} else if (metadata.isFile() && expected.has(path)) {
-			const entry = expected.get(path);
-			if (
-				entry.executable === executable(metadata) &&
-				entry.bytes.length === metadata.size &&
-				entry.bytes.equals(readFileSync(disk))
-			) {
-				drift.delete(path);
-			} else {
-				drift.set(path, "bytes or executable bit changed");
-			}
-		} else {
-			unknown.push(`${JSON.stringify(path || out)}: unexpected entry or file type`);
-		}
-	}
-	if (lstatSync(out, { throwIfNoEntry: false })) visit("");
-	return { drift, unknown };
-}
-
-function writePending(out, expected, drift) {
-	mkdirSync(dirname(out), { recursive: true });
-	const staging = mkdtempSync(join(dirname(out), ".pstack-generate-"));
-	try {
-		const temp = join(staging, "file");
-		for (const path of drift.keys()) {
-			const entry = expected.get(path);
-			const destination = join(out, path);
-			mkdirSync(dirname(destination), { recursive: true });
-			writeFileSync(temp, entry.bytes, { flag: "wx" });
-			chmodSync(temp, entry.executable ? 0o755 : 0o644);
-			renameSync(temp, destination);
-		}
-	} finally {
-		rmSync(staging, { recursive: true, force: true });
-	}
-}
-
-function main() {
-	const { values } = parseArgs({
-		options: {
-			archive: { type: "string" },
-			out: { type: "string" },
-			check: { type: "boolean" },
-			help: { type: "boolean" },
-		},
+// Apart from the adapter, the Pi tree is upstream's Claude Code tree with the host's name changed. Its manifest and adapter
+// take the Claude Code ones' places, and links to the Claude Code adapter, which the Pi tree leaves out, point at GitHub.
+const HOST_PATHS = { ".claude-plugin/plugin.json": "package.json", [UPSTREAM_ADAPTER]: ADAPTER };
+const upstream = new Map(
+	walk(join(SOURCE, UPSTREAM_TREE)).map((path) => {
+		const name = relative(join(SOURCE, UPSTREAM_TREE), path);
+		return [HOST_PATHS[name] ?? name, { name, ...file(path) }];
+	}),
+);
+// Upstream links omitted files to `main`. This tree links them to COMMIT, which is what `main` was when it was pinned.
+const pinned = (text) =>
+	text
+		.replaceAll(`${GITHUB}/blob/${COMMIT}/`, `${GITHUB}/blob/main/`)
+		.replaceAll(`${GITHUB}/tree/${COMMIT}/`, `${GITHUB}/tree/main/`);
+function port(path, text) {
+	return text.replace(UPSTREAM_NOTICE, NOTICE).replace(LINK, (link, href) => {
+		if (posix.join(posix.dirname(path), href.replace(/[#?].*/, "")) !== UPSTREAM_ADAPTER) return link;
+		return `](${GITHUB}/blob/main/pstack/${UPSTREAM_ADAPTER}${href.slice(href.search(/[#?]|$/))})`;
 	});
-	if (values.help) {
-		console.log(USAGE);
-		return;
-	}
-	if (!values.archive || values.out === "") throw new Error(USAGE);
-	const out = values.out ? resolve(values.out) : PI_TREE;
-	const expected = generateExpected(readArchive(values.archive));
-	const { drift, unknown } = compare(out, expected);
-	if (unknown.length || (values.check && drift.size)) {
-		const diagnostics = [...unknown, ...Array.from(drift, ([path, reason]) => `${path}: ${reason}`)];
-		const summary = `Pi tree is out of date (${diagnostics.length} entries).`;
-		throw new Error([summary, ...diagnostics.slice(0, 20)].join("\n"));
-	}
-	if (drift.size) writePending(out, expected, drift);
-	console.log(`Pi tree ${values.check ? "verified" : "generated"} (${expected.size} files).`);
 }
+const unported = [...new Set([...upstream.keys(), ...files.keys()])].sort().filter((path) => {
+	const [want, have] = [upstream.get(path), files.get(path)];
+	if (!want || !have || want.executable !== have.executable) return true;
+	if (path === ADAPTER) return false;
+	if (!path.endsWith(".md")) return !want.bytes.equals(have.bytes);
+	return port(path, want.bytes.toString("utf8")) !== pinned(have.bytes.toString("utf8"));
+});
+for (const path of unported)
+	console.log(`FAIL harness/pstack/${TREE}/${path} differs from ${UPSTREAM_TREE}/${upstream.get(path)?.name ?? path}`);
+if (unported.length > 0) process.exit(1);
 
-try {
-	main();
-} catch (error) {
-	console.error(error.message);
-	process.exitCode = 1;
+if (values.check) {
+	const onDisk = new Map(existsSync(OUT) ? walk(OUT).map((path) => [relative(OUT, path), file(path)]) : []);
+	const drifted = [...new Set([...rendered.keys(), ...onDisk.keys()])].sort().filter((path) => {
+		const [want, have] = [rendered.get(path), onDisk.get(path)];
+		return !want || !have || !want.bytes.equals(have.bytes) || want.executable !== have.executable;
+	});
+	for (const path of drifted.slice(0, 20)) console.log(`harness/pstack/${path}`);
+	if (drifted.length > 0) {
+		console.log(`harness/pstack is out of date. Run \`${COMMAND}\` and commit the result.`);
+		process.exit(1);
+	}
+	console.log("harness/pstack is up to date.");
+} else {
+	rmSync(OUT, { recursive: true, force: true });
+	for (const [path, { bytes, executable }] of rendered) {
+		mkdirSync(dirname(join(OUT, path)), { recursive: true });
+		writeFileSync(join(OUT, path), bytes);
+		chmodSync(join(OUT, path), executable ? 0o755 : 0o644);
+	}
+	const wrapped = [...classes.values()].filter(({ wrap }) => wrap).length;
+	console.log(`${skills.length} skills, ${wrapped} SKILL.md files with the adapter line`);
 }

@@ -1,5 +1,7 @@
 # pstack harness tree
 
-[`pi/`](pi/) contains the skills, agents, and docs for Pi. It follows upstream's [`claude-code/`](https://github.com/cursor/plugins/tree/c6a1d764ee9eb0308ee099e17c04e566c76128b9/harness/pstack/claude-code) layout. The repository's root `package.json` points Pi to these skills and the extension in `src/`.
+This folder is generated from `pstack/skills`, `pstack/agents`, `pstack/docs/guide`, `pstack/README.md`, `pstack/LICENSE`, and `pstack/plugin.json` in [cursor/plugins@c6a1d76](https://github.com/cursor/plugins/tree/c6a1d764ee9eb0308ee099e17c04e566c76128b9/pstack), and from this repository's `pstack/docs/harness/pi.md`. Do not edit it by hand.
 
-Run [`scripts/generate-pstack-harness-trees.mjs`](../../scripts/generate-pstack-harness-trees.mjs) from the repository root to refresh the shared files from pinned upstream. Edit the [Pi adaptor guide](pi/docs/harness/pi.md) directly. See [VERIFICATION.md](../../VERIFICATION.md) for the regeneration command and checks.
+Pi installs `pi/`. The tree leaves out the rest of upstream's `pstack/`, such as `pstack/automations`, `pstack/assets`, and `pstack/docs/harness/claude-code.md`. A relative link to a pstack file that the tree leaves out points at that file on GitHub at the pinned commit instead.
+
+After editing those sources, run `node scripts/generate-pstack-harness-trees.mjs` from the repository root and commit the result.
