@@ -41,11 +41,9 @@
 		]
 	},
 	"devDependencies": {
-		"@biomejs/biome": "2.6.10",
 		"@earendil-works/pi-coding-agent": "1.10.0"
 	},
 	"scripts": {
-		"check": "biome ci",
 		"generate": "node scripts/generate-pstack-harness-trees.mjs",
 		"sync": "node scripts/sync-upstream.mjs",
 		"validate": "node scripts/validate-plugins.mjs",

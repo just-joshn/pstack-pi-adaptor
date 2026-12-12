@@ -56,7 +56,6 @@ Do not edit `harness/pstack/`, or any file in `pstack/` that `upstream.ours` doe
 npm ci --ignore-scripts
 npm run generate
 npm run validate
-npm run check
 npm test
 node scripts/sync-upstream.mjs --check
 ```

@@ -32,9 +32,6 @@ jobs:
       - name: Validate plugin definitions
         run: node scripts/validate-plugins.mjs
 
-      - name: Lint and format
-        run: npm run check
-
       - name: Test the Pi install
         run: npm test
 
