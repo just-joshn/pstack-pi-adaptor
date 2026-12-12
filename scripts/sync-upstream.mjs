@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 
-// Copy only pstack/ and cursor-team-kit/ from cursor/plugins at one commit, then regenerate the Pi tree.
+// Copy only pstack/ from cursor/plugins at one commit, then regenerate the Pi tree.
 // package.json's `upstream` records the repository, the commit, the copied folders, and this repository's own files
 // inside them, which a sync keeps.
-//   node scripts/sync-upstream.mjs [<commit>|main]   update pstack/, cursor-team-kit/, and harness/
+//   node scripts/sync-upstream.mjs [<commit>|main]   update pstack/ and harness/
 //   node scripts/sync-upstream.mjs --check           fail if any of them is out of date
 import { execFileSync, spawnSync } from "node:child_process";
 import {
@@ -73,7 +73,7 @@ if (check) {
 		);
 		process.exit(1);
 	}
-	console.log(`${paths.join(" and ")} match ${repository} at ${commit}.`);
+	console.log(`${paths.join(" and ")} ${paths.length === 1 ? "matches" : "match"} ${repository} at ${commit}.`);
 	generate("--check");
 } else {
 	const kept = new Map(ours.map((path) => [path, readFileSync(join(ROOT, path))]));

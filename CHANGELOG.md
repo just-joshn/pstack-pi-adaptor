@@ -6,8 +6,8 @@
 - Map each Cursor name to a Pi built-in in the [Pi adapter](harness/pstack/pi/docs/harness/pi.md). Subagents are `pi --print` children that `bash` starts. Questions are asked in plain text. Workflows read the model rule from `~/.pi/agent/pstack-models.md`.
 - Invoke skills with Pi's native `/skill:<name>` command, such as `/skill:setup-pstack`. Install with `pi install git:github.com/just-joshn/pstack-pi-adaptor`, or install `harness/pstack/pi/` directly.
 - Put Pi's install and setup notes in the shared README, the setup guide, and `poteto-help`, where upstream puts Claude Code's. Leave the rest of the guide as upstream ships it.
-- Ship the `control-ui`, `control-cli`, `deslop`, and `verify-this` skills from cursor-team-kit, unchanged, in `harness/pstack/pi/skills/`.
-- Keep copies of upstream's `pstack/` and `cursor-team-kit/` at the repository root, taken from cursor/plugins at `c6a1d764`, and generate the tree from them. `node scripts/sync-upstream.mjs main` updates the copies and regenerates the tree. The sync and its `--check` fail if the pstack tree differs from upstream's Claude Code tree in anything but the host. `npm run validate` checks the manifests.
+- Ship the `control-ui`, `control-cli`, `deslop`, and `verify-this` skills from the retired cursor-team-kit plugin. This repository keeps them in `pstack/skills/`, and the generator ships them in `harness/pstack/pi/skills/`.
+- Keep a copy of upstream's `pstack/` at the repository root, taken from cursor/plugins at `c6a1d764`, and generate the tree from it. `node scripts/sync-upstream.mjs main` updates the copy, keeps this repository's files in it, and regenerates the tree. The sync and its `--check` fail if the pstack tree differs from upstream's Claude Code tree in anything but the host. `npm run validate` checks the manifests.
 
 BREAKING CHANGES:
 

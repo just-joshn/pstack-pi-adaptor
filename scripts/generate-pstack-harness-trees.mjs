@@ -5,11 +5,11 @@ import { dirname, join, posix, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-// Port of cursor/plugins scripts/generate-pstack-harness-trees.mjs. pstack/ and cursor-team-kit/ are upstream's at
-// COMMIT, copied by scripts/sync-upstream.mjs. pstack/ also holds this repository's Pi adapter beside upstream's Claude
-// Code adapter. The pstack Pi tree also carries TEAM_KIT_SKILLS from cursor-team-kit/.
+// Port of cursor/plugins scripts/generate-pstack-harness-trees.mjs. pstack/ is upstream's pstack/ at COMMIT, copied by
+// scripts/sync-upstream.mjs, plus the files package.json's `upstream.ours` lists: the Pi adapter beside upstream's Claude
+// Code adapter, and four skills kept from the retired cursor-team-kit plugin.
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const COMMIT = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).upstream.commit;
+const { commit: COMMIT, ours: OURS } = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).upstream;
 const PSTACK = join(ROOT, "pstack");
 const OUT = join(ROOT, "harness");
 const TREE = "pi";
@@ -75,9 +75,6 @@ Pi installs \`${TREE}/\`. ${notes} A relative link to a ${plugin} file that the 
 After editing \`pstack/${ADAPTER}\`, run \`${COMMAND}\` from the repository root and commit the result. To move to a newer upstream commit, run \`node scripts/sync-upstream.mjs main\`.
 `;
 
-// Skills copied unchanged from cursor-team-kit/ into the pstack tree. pstack's workflows call them.
-const TEAM_KIT_SKILLS = ["control-ui", "control-cli", "deslop", "verify-this"];
-
 // Each plugin's tree: what it copies, where its manifest is, and the host passages it replaces.
 const PLUGINS = [
 	{
@@ -88,7 +85,7 @@ const PLUGINS = [
 		readme: README(
 			"pstack",
 			`\`pstack/skills\`, \`pstack/agents\`, \`pstack/${GUIDE}\`, \`pstack/${ADAPTER}\`, \`pstack/README.md\`, \`pstack/LICENSE\`, and \`pstack/plugin.json\``,
-			`The tree leaves out the rest of upstream's \`pstack/\`, such as \`pstack/automations\`, \`pstack/assets\`, and \`pstack/${UPSTREAM_ADAPTER}\`. It also carries ${TEAM_KIT_SKILLS.map((skill) => `\`${skill}\``).join(", ")} unchanged from \`cursor-team-kit/skills/\`.`,
+			`The tree leaves out the rest of upstream's \`pstack/\`, such as \`pstack/automations\`, \`pstack/assets\`, and \`pstack/${UPSTREAM_ADAPTER}\`. Its \`control-cli\`, \`control-ui\`, \`deslop\`, and \`verify-this\` skills come from this repository's copies in \`pstack/skills/\`, kept from the retired cursor-team-kit plugin.`,
 		),
 	},
 ];
@@ -259,16 +256,6 @@ function build(plugin) {
 				problems.push(`harness/${plugin.name}/${TREE}/${path} links to ${href}, which is not in the tree`);
 		}
 	}
-	if (plugin.name === "pstack") {
-		for (const skill of TEAM_KIT_SKILLS) {
-			const dir = join(ROOT, "cursor-team-kit", "skills", skill);
-			for (const full of walk(dir)) {
-				const path = `skills/${skill}/${relative(dir, full)}`;
-				if (files.has(path)) problems.push(`${path} is in both pstack and cursor-team-kit`);
-				files.set(path, file(full));
-			}
-		}
-	}
 	return { files, skills, wrapped: [...classes.values()].filter(({ wrap }) => wrap).length };
 }
 
@@ -306,9 +293,8 @@ if (values["upstream-tree"]) {
 				return `](${GITHUB}/blob/main/pstack/${UPSTREAM_ADAPTER}${href.slice(href.search(/[#?]|$/))})`;
 			});
 	}
-	const teamKit = (path) => TEAM_KIT_SKILLS.some((skill) => path.startsWith(`skills/${skill}/`));
 	const unported = [...new Set([...upstream.keys(), ...files.keys()])].sort().filter((path) => {
-		if (teamKit(path)) return false;
+		if (OURS.includes(`pstack/${path}`)) return false;
 		const [want, have] = [upstream.get(path), files.get(path)];
 		if (!want || !have || want.executable !== have.executable) return true;
 		if (path === ADAPTER) return false;

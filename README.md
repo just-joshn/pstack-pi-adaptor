@@ -1,6 +1,6 @@
 # pstack for Pi
 
-This repository ports [cursor/plugins](https://github.com/cursor/plugins)' Claude Code adaptor for pstack to [Pi](https://pi.dev). It builds the Pi tree the way upstream builds the Claude Code tree, and it adds no code to Pi. The Pi tree also carries `control-ui`, `control-cli`, `deslop`, and `verify-this` unchanged from `cursor-team-kit/`.
+This repository ports [cursor/plugins](https://github.com/cursor/plugins)' Claude Code adaptor for pstack to [Pi](https://pi.dev). It builds the Pi tree the way upstream builds the Claude Code tree, and it adds no code to Pi. The Pi tree also carries `control-ui`, `control-cli`, `deslop`, and `verify-this`, kept in `pstack/skills/` from the retired cursor-team-kit plugin.
 
 ## Install
 
@@ -30,27 +30,27 @@ If Pi is already open, run `/reload`. Start with `/skill:poteto-mode` or `/skill
 | Claude Code install and setup passages in `README.md`, `docs/guide/01-setup.md`, and `skills/poteto-help/SKILL.md` | Pi install and setup passages in the same three places |
 | `pstack/docs/harness/claude-code.md` | [`pstack/docs/harness/pi.md`](pstack/docs/harness/pi.md), beside the copied `claude-code.md`, with the same sections and Cursor rows |
 | `harness/pstack/README.md` | `harness/pstack/README.md` |
-| No cursor-team-kit skills | `control-ui`, `control-cli`, `deslop`, and `verify-this` copied unchanged from `cursor-team-kit/skills/` into `harness/pstack/pi/skills/` |
-| `pstack/` and `cursor-team-kit/` | [`pstack/`](pstack/) and [`cursor-team-kit/`](cursor-team-kit/), copied by [`scripts/sync-upstream.mjs`](scripts/sync-upstream.mjs) |
+| No cursor-team-kit skills | `control-ui`, `control-cli`, `deslop`, and `verify-this`, kept in `pstack/skills/` from the retired cursor-team-kit plugin |
+| `pstack/` | [`pstack/`](pstack/), copied by [`scripts/sync-upstream.mjs`](scripts/sync-upstream.mjs) |
 | `scripts/generate-pstack-harness-trees.mjs` | [`scripts/generate-pstack-harness-trees.mjs`](scripts/generate-pstack-harness-trees.mjs) |
 | `scripts/validate-plugins.mjs` | [`scripts/validate-plugins.mjs`](scripts/validate-plugins.mjs) |
 | `.github/workflows/validate-plugins.yml` | [`.github/workflows/validate-plugins.yml`](.github/workflows/validate-plugins.yml) |
 
-`pstack/` and `cursor-team-kit/` are copies of the same folders in cursor/plugins. The `upstream` field in `package.json` records the commit they came from, and lists the files in them that belong to this repository: only `pstack/docs/harness/pi.md`. The generator reads `pstack/`, as upstream's does, and the four skills from `cursor-team-kit/`. A sync, or `node scripts/sync-upstream.mjs --check`, also compares the generated pstack tree with upstream's Claude Code tree at that commit, without storing that tree. The comparison fails if the trees differ in anything other than the host's name, the adapter, the three install and setup passages, and links to the Claude Code adapter. The generator also fails if the Pi adapter's headings and Cursor rows differ from the Claude Code adapter's.
+`pstack/` is a copy of the same folder in cursor/plugins. The `upstream` field in `package.json` records the commit it came from. Its `ours` list names the files in `pstack/` that belong to this repository: `pstack/docs/harness/pi.md` and the four kept cursor-team-kit skills. The generator reads `pstack/`, as upstream's does. A sync, or `node scripts/sync-upstream.mjs --check`, also compares the generated pstack tree with upstream's Claude Code tree at that commit, without storing that tree. The comparison skips the files in `ours`. It fails if the trees differ in anything other than the host's name, the adapter, the three install and setup passages, and links to the Claude Code adapter. The generator also fails if the Pi adapter's headings and Cursor rows differ from the Claude Code adapter's.
 
 ## Update from upstream
 
-Copy `pstack/` and `cursor-team-kit/` from a newer cursor/plugins commit and regenerate the Pi tree. The sync keeps `pstack/docs/harness/pi.md`.
+Copy `pstack/` from a newer cursor/plugins commit and regenerate the Pi tree. The sync keeps the files listed in `upstream.ours`.
 
 ```sh
 node scripts/sync-upstream.mjs main
 ```
 
-Pass a full commit SHA in place of `main` to pin a specific commit. Review the diff to `pstack/`, `cursor-team-kit/`, and `harness/` together, then commit them.
+Pass a full commit SHA in place of `main` to pin a specific commit. Review the diff to `pstack/` and `harness/` together, then commit both.
 
 ## Change the Pi tree
 
-Do not edit `harness/pstack/`, or any file in `pstack/` and `cursor-team-kit/` other than `pstack/docs/harness/pi.md`, by hand. Edit `pstack/docs/harness/pi.md` or the generator, then regenerate and check:
+Do not edit `harness/pstack/`, or any file in `pstack/` that `upstream.ours` does not list, by hand. Edit the files `upstream.ours` lists or the generator, then regenerate and check:
 
 ```sh
 npm ci --ignore-scripts
@@ -61,4 +61,4 @@ npm test
 node scripts/sync-upstream.mjs --check
 ```
 
-`npm run generate` and `node scripts/generate-pstack-harness-trees.mjs --check` work offline. `node scripts/sync-upstream.mjs --check` fetches the pinned commit to confirm that `pstack/` and `cursor-team-kit/` are unchanged and that the tree still matches upstream's Claude Code tree.
+`npm run generate` and `node scripts/generate-pstack-harness-trees.mjs --check` work offline. `node scripts/sync-upstream.mjs --check` fetches the pinned commit to confirm that `pstack/` is unchanged and that the tree still matches upstream's Claude Code tree.
