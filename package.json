@@ -1,6 +1,6 @@
 {
 	"name": "@justjoshn/pstack-pi-adaptor",
-	"version": "2.0.0",
+	"version": "3.0.0",
 	"description": "pstack for Pi, generated the way upstream generates pstack for Claude Code.",
 	"type": "module",
 	"license": "MIT",
