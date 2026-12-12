@@ -1,96 +1,71 @@
-# Pstack for Pi
+# pstack for Pi
 
-Pstack adds engineering playbooks, principles, model roles, and local delegates to Pi. It packages the playbooks as native Pi skills and uses extension commands and tools for the stateful parts of a workflow.
-
-This rebuild uses pstack 0.15.51 at [`8b41f6814e68`](https://github.com/cursor/plugins/tree/8b41f6814e682e6c9614ab8537724a0dc72bdc3a/pstack). The [coverage table](docs/atlas-coverage.md) and [branch ledger](docs/branch-ledger.md) record the parity evidence, and [approved differences](docs/approved-differences.md) lists where Pi deliberately differs from the Claude Code reference. The [source and probe notes](docs/reference-notes.md) identify the exact Pi and Claude Code references.
+This repository ports [cursor/plugins](https://github.com/cursor/plugins)' Claude Code adaptor for pstack to [Pi](https://pi.dev). It builds the Pi tree the way upstream builds the Claude Code tree, and it adds no code to Pi. The Pi tree also carries `control-ui`, `control-cli`, `deslop`, and `verify-this`, written by hand in `harness/pstack/pi/skills/` from the retired cursor-team-kit plugin.
 
 ## Install
 
-Install Pstack from Git with Pi's package manager. This adds it to your personal settings, `~/.pi/agent/settings.json`, so every Pi session loads it:
+Use Pi 1.10.0 with Node 22.19.0 or newer. Install the repository:
 
 ```sh
 pi install git:github.com/just-joshn/pstack-pi-adaptor
 ```
 
-Pi clones the repository into its agent directory and follows the default branch. Use Pi 1.8.0 or 1.9.0, the versions the packaged replay checks, with a Node.js version allowed by [`package.json`](package.json). Pstack has no runtime dependencies of its own. Pi supplies the packages it imports.
-
-Choose another scope or version if you need one:
-
-| Goal | Command |
-| --- | --- |
-| Install for one project only | `pi install -l git:github.com/just-joshn/pstack-pi-adaptor` |
-| Pin a tag, branch, or commit | `pi install git:github.com/just-joshn/pstack-pi-adaptor@<ref>` |
-| Try it for one run without installing | `pi -e git:github.com/just-joshn/pstack-pi-adaptor` |
-| Update to the latest commit | `pi update git:github.com/just-joshn/pstack-pi-adaptor` |
-| Remove it | `pi remove git:github.com/just-joshn/pstack-pi-adaptor` |
-
-- **Project installs:** a project install writes `.pi/settings.json`, and Pi loads it only after you trust the project.
-- **Pinned refs:** a pinned tag or commit stays fixed when you update. Tags before `v3` contain the earlier adaptor.
-- **Reviewing the code:** Pstack runs extension code and gives the model instructions to run programs, so review the repository before you install it.
-
-`pi list` shows the installed package. To check that Pstack loaded, run `/pstack-mode status` in a Pi session. It reports `Poteto mode is off.`, and the commands below appear in Pi's completion list.
-
-## Use
-
-| Command | What it does |
-| --- | --- |
-| `/skill:poteto-mode <goal>` or `/poteto-mode <goal>` | Attaches the routing and engineering instructions to one task. |
-| `/pstack-mode on`, `off`, or `status` | Controls whether subsequent tasks receive Poteto mode on this session branch. |
-| `/skill:<name> <goal>` | Runs a particular skill. Use this form to see the command in Pi's completion list. |
-| `/setup-pstack` | Opens model and reasoning-budget setup. Review and confirm the role table before it writes. |
-| `/pstack-loop <interval> <condition>` | Starts a local heartbeat in an open Pi session. Use `stop` to disarm it, or `resume` to re-arm a saved schedule. |
-
-Setup saves native settings to `$PI_CODING_AGENT_DIR/pstack/role-settings.json`. If that file is absent, Pstack reads the first existing legacy settings file in this order: `rules/pstack-models.md`, `pstack/models.json`, `pstack-models.json`. Setup leaves those files intact. If a settings file cannot be read, the error names it and `/setup-pstack` starts from defaults so you can replace it. Read the [Pi adaptor guide](docs/harness/pi.md) for tool arguments, confirmation rules, and worker storage and scope.
-
-## Develop locally
-
-From a clone, load the working tree for one run:
+To install from a checkout, install the plugin tree:
 
 ```sh
-pi -e . '/skill:poteto-mode Investigate why this test fails. Read only.'
+pi install ./harness/pstack/pi
 ```
 
-To keep a clone installed while you change it, run `pi install /absolute/path/to/pstack-pi-adaptor`. Pi loads a local path in place. The packaged replay checks Pi 1.8.0 and 1.9.0. CI runs the Linux, macOS, and Windows combinations in [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
+If Pi is already open, run `/reload`. Start with `/skill:poteto-mode` or `/skill:poteto-help`. Run `/skill:setup-pstack` to choose worker models. The [Pi adapter](harness/pstack/pi/docs/harness/pi.md) maps the Cursor names in pstack skills to Pi.
 
-## Reproduce the checks
+## How the port lines up
+
+| Claude Code adaptor in cursor/plugins | Pi adaptor in this repository |
+| --- | --- |
+| `.claude-plugin/marketplace.json` points at `harness/pstack/claude-code` | `package.json` `pi.skills` points at `harness/pstack/pi/skills` |
+| `harness/pstack/claude-code/.claude-plugin/plugin.json`, a copy of `pstack/plugin.json` | `harness/pstack/pi/package.json`, built from `pstack/plugin.json` with a `pi` field that points Pi at `skills/` |
+| `harness/pstack/claude-code/plugin.json` | `harness/pstack/pi/plugin.json` |
+| `README.md`, `LICENSE`, `agents/`, `docs/guide/`, and `skills/` from `pstack/` | The same files from upstream's `pstack/`, downloaded when the generator runs |
+| The adapter line in 23 skills | The same line in the same 23 skills, with Pi in place of Claude Code |
+| `pstack/docs/harness/claude-code.md` | [`harness/pstack/pi/docs/harness/pi.md`](harness/pstack/pi/docs/harness/pi.md), written by hand, with the same sections as the Claude Code adapter |
+| `harness/pstack/README.md` | `harness/pstack/README.md` |
+| No cursor-team-kit skills | `control-ui`, `control-cli`, `deslop`, and `verify-this`, written by hand in [`harness/pstack/pi/skills/`](harness/pstack/pi/skills/) from the retired cursor-team-kit plugin |
+| `pstack/` | Upstream's `pstack/`, downloaded to a temporary directory by the generator |
+| `scripts/generate-pstack-harness-trees.mjs` | [`scripts/generate-pstack-harness-trees.mjs`](scripts/generate-pstack-harness-trees.mjs), upstream's script with the changes below |
+| `scripts/validate-plugins.mjs` | [`scripts/validate-plugins.mjs`](scripts/validate-plugins.mjs) |
+| `.github/workflows/validate-plugins.yml` | [`.github/workflows/validate-plugins.yml`](.github/workflows/validate-plugins.yml) |
+
+The generator is upstream's `scripts/generate-pstack-harness-trees.mjs` with these changes for Pi:
+
+- It downloads `pstack/` from cursor/plugins `main` into a temporary directory instead of reading a local `pstack/`. It adds the files this repository writes by hand in `harness/pstack/pi/`, listed in `HAND_WRITTEN`, to the download, so they go through the same checks. It fails if one of their paths exists upstream or if it would change one of them, and it never rewrites them.
+- It writes the tree to `harness/pstack/pi/` with the Pi adapter, `docs/harness/pi.md`, and the Pi adapter line.
+- It replaces the Claude Code install and setup passages in pstack's `README.md`, `docs/guide/01-setup.md`, and `skills/poteto-help/SKILL.md` with Pi's. Upstream writes those passages into `pstack/` for the Claude Code tree, and this repository cannot edit `pstack/`. It fails if a passage stops matching.
+- It derives `package.json` from `plugin.json`, because Pi reads an npm manifest with a `pi` field where Claude Code reads `.claude-plugin/plugin.json`.
+- It keeps only the skill frontmatter fields that Pi's [skills docs](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md#write-portable-frontmatter) list: the Agent Skills fields and `disable-model-invocation`. Pi ignores other fields, such as Cursor's `icon`, `color`, and `paths`.
+- It fails if a skill would not load in Pi as intended: a missing description, a description over 1024 characters, a nested `SKILL.md`, or a loose Markdown file in `skills/`.
+
+Everything else is upstream's: which skills get the adapter line, the check that the adapter has a row for each Cursor name, the skill name rules, the link rewriting to GitHub `main`, the dangling-link check, and `--check`.
+
+## Update from upstream
+
+Generate from upstream's latest `main`:
+
+```sh
+npm run generate
+```
+
+Review the diff to `harness/`, then commit it.
+
+## Change the Pi tree
+
+Edit by hand only the files in the generator's `HAND_WRITTEN` list: the Pi adapter, `harness/pstack/pi/docs/harness/pi.md`, and the `control-cli`, `control-ui`, `deslop`, and `verify-this` skills in `harness/pstack/pi/skills/`. The generator writes everything else in `harness/pstack/`. After an edit, regenerate and check:
 
 ```sh
 npm ci --ignore-scripts
-npm run check
-npm run test:coverage
-npm run test:package
-npx --yes --package=node@22.23.5 -- npm run test:package -- 1.8.0
-npm run parity:verify -- "$HOME/Downloads/pstack_flowchart.html"
-npm run audit
-npm run pack:check
-python3 scripts/smoke-tui.py
-npm run replay -- /path/to/cursor/plugins
-node scripts/compare-instructions.mjs /path/to/cursor/plugins
-node scripts/bench-startup.mjs
+npm run generate
+npm run validate
+npm test
+node scripts/generate-pstack-harness-trees.mjs --check
 ```
 
-`test:package` packs a tarball, installs it with scripts disabled, registers the installed package through `pi install`, and drives real Pi sessions with a loopback model fixture. It covers command discovery, playbook delivery, session state, setup, worker decisions and side effects, and local wake behavior. It uses no model credentials.
-
-The terminal check uses a local POSIX pseudo-terminal and cancels setup without calling a model.
-
-For the pinned reference comparison, check out the exact pstack commit in a separate directory:
-
-```sh
-git clone --filter=blob:none https://github.com/cursor/plugins.git cursor-plugins
-git -C cursor-plugins checkout --detach 8b41f6814e682e6c9614ab8537724a0dc72bdc3a
-npm run generate:check -- --source cursor-plugins
-node scripts/compare-reference.mjs cursor-plugins
-```
-
-`compare-reference.mjs` requires the `claude` CLI. It runs Claude Code with the pinned plugin and checks that both hosts send the same user goal and skill instructions to the loopback fixture. It does not use a real model to grade instruction following.
-
-Run the bundled PR-watcher tests with Bun 1.4.5:
-
-```sh
-cd skills/poteto-mode/scripts
-bun install --frozen-lockfile --ignore-scripts
-bun run typecheck
-bun test watch-pr
-```
-
-The same commands work in `cursor-plugins/harness/pstack/claude-code/skills/poteto-mode/scripts`.
+`--check` downloads upstream's `main` and fails if `harness/` differs from what it generates. It needs network access, and it fails after upstream changes `pstack/` until you regenerate.
