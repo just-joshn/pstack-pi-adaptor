@@ -1,24 +1,71 @@
 #!/usr/bin/env node
 
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+	chmodSync,
+	cpSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, posix, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-// Port of cursor/plugins scripts/generate-pstack-harness-trees.mjs. pstack/ is upstream's pstack/ at COMMIT, copied by
-// scripts/sync-upstream.mjs, plus the files package.json's `upstream.ours` lists: the Pi adapter beside upstream's Claude
-// Code adapter, and four skills kept from the retired cursor-team-kit plugin.
+// Port of cursor/plugins scripts/generate-pstack-harness-trees.mjs. Downloads upstream's pstack/ and its Claude Code tree
+// into a temporary directory, lays this repository's src/ over pstack/, and generates the Pi tree from the result.
+//   node scripts/generate-pstack-harness-trees.mjs [--ref <commit|branch>]   generate from main, or from --ref
+//   node scripts/generate-pstack-harness-trees.mjs --check [--ref ...]       fail if harness/ differs from what the
+//                                                                            commit in package.json generates
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const { commit: COMMIT, ours: OURS } = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).upstream;
-const PSTACK = join(ROOT, "pstack");
+const MANIFEST = join(ROOT, "package.json");
+const manifest = JSON.parse(readFileSync(MANIFEST, "utf8"));
+const { values } = parseArgs({ options: { check: { type: "boolean" }, ref: { type: "string" } } });
+const GITHUB = "https://github.com/cursor/plugins";
+const UPSTREAM_TREE = "harness/pstack/claude-code";
+
+const SOURCE = mkdtempSync(join(tmpdir(), "cursor-plugins-"));
+process.on("exit", () => rmSync(SOURCE, { recursive: true, force: true }));
+const git = (...args) => execFileSync("git", ["-C", SOURCE, ...args], { encoding: "utf8" }).trim();
+git("init", "-q");
+git("remote", "add", "origin", GITHUB);
+git("sparse-checkout", "set", "--no-cone", "/pstack/", `/${UPSTREAM_TREE}/`);
+git("fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", values.ref ?? (values.check ? manifest.upstream.commit : "main"));
+git("checkout", "-q", "FETCH_HEAD");
+const COMMIT = git("rev-parse", "HEAD");
+const PSTACK = join(SOURCE, "pstack");
+
+// src/ holds this repository's files, laid out as in pstack/: the Pi adapter and four skills kept from the retired
+// cursor-team-kit plugin. They go beside upstream's files and never replace one.
+const SRC = join(ROOT, "src");
+const OURS = [];
+(function overlay(dir) {
+	for (const name of readdirSync(dir)) {
+		const path = join(dir, name);
+		if (statSync(path).isDirectory()) {
+			overlay(path);
+			continue;
+		}
+		const target = join(PSTACK, relative(SRC, path));
+		if (existsSync(target)) throw new Error(`Upstream pstack/ now has ${relative(SRC, path)}, which src/ also has`);
+		mkdirSync(dirname(target), { recursive: true });
+		cpSync(path, target);
+		OURS.push(relative(SRC, path));
+	}
+})(SRC);
+
 const OUT = join(ROOT, "harness");
 const TREE = "pi";
 const ADAPTER = "docs/harness/pi.md";
-const UPSTREAM_TREE = "harness/pstack/claude-code";
 const UPSTREAM_ADAPTER = "docs/harness/claude-code.md";
 const GUIDE = "docs/guide";
 const COMMAND = "node scripts/generate-pstack-harness-trees.mjs";
-const GITHUB = "https://github.com/cursor/plugins";
 const LINK = /\]\(([^)\s]+)\)/g;
 const UPSTREAM_NOTICE =
 	`In Claude Code, read [the Claude Code adapter](../../${UPSTREAM_ADAPTER}) once per session before you follow this skill. ` +
@@ -42,7 +89,7 @@ to update pstack, run \`pi update ${PACKAGE}\`.
 
 pi runs a skill as \`/skill:<name>\`, so \`/poteto-mode\` is \`/skill:poteto-mode\`. the [pi adapter](./${ADAPTER}) maps every other cursor name. in pi, \`/skill:setup-pstack\` writes your model choices to \`~/.pi/agent/pstack-models.md\`, and a step that needs a cursor-only feature, such as bugbot or automations, is skipped with a one-line note.
 
-pi installs a generated copy of pstack, including this readme and the guide, from [\`harness/pstack/pi/\`](${REPOSITORY}/tree/main/harness/pstack/pi) in [pstack-pi-adaptor](${REPOSITORY}). to change the pi copy, edit that repository's \`pstack/${ADAPTER}\` or generator, run \`${COMMAND}\` from its root, and commit the result. ci fails while the generated copy is out of date.
+pi installs a generated copy of pstack, including this readme and the guide, from [\`harness/pstack/pi/\`](${REPOSITORY}/tree/main/harness/pstack/pi) in [pstack-pi-adaptor](${REPOSITORY}). to change the pi copy, edit that repository's \`src/\` or generator, run \`${COMMAND}\` from its root, and commit the result. ci fails while the generated copy is out of date.
 `,
 	},
 	{
@@ -68,11 +115,11 @@ function hostText(path, text) {
 
 const README = (plugin, uses, notes) => `# ${plugin} harness tree
 
-This folder is generated from \`${plugin}/\`, which is [cursor/plugins@${COMMIT.slice(0, 7)}](${GITHUB}/tree/${COMMIT}/${plugin})'s \`${plugin}/\`, and from this repository's \`pstack/${ADAPTER}\`. It uses ${uses}. Do not edit it by hand.
+This folder is generated from \`${plugin}/\`, downloaded from [cursor/plugins@${COMMIT.slice(0, 7)}](${GITHUB}/tree/${COMMIT}/${plugin}), with this repository's \`src/\` laid over it. It uses ${uses}. Do not edit it by hand.
 
-Pi installs \`${TREE}/\`. ${notes} A relative link to a ${plugin} file that the tree leaves out points at that file on GitHub at the pinned commit instead.
+Pi installs \`${TREE}/\`. ${notes} A relative link to a ${plugin} file that the tree leaves out points at that file on GitHub at that commit instead.
 
-After editing \`pstack/${ADAPTER}\`, run \`${COMMAND}\` from the repository root and commit the result. To move to a newer upstream commit, run \`node scripts/sync-upstream.mjs main\`.
+Run \`${COMMAND}\` from the repository root after editing \`src/\`, or to pick up upstream's latest \`main\`, and commit the result.
 `;
 
 // Each plugin's tree: what it copies, where its manifest is, and the host passages it replaces.
@@ -85,7 +132,7 @@ const PLUGINS = [
 		readme: README(
 			"pstack",
 			`\`pstack/skills\`, \`pstack/agents\`, \`pstack/${GUIDE}\`, \`pstack/${ADAPTER}\`, \`pstack/README.md\`, \`pstack/LICENSE\`, and \`pstack/plugin.json\``,
-			`The tree leaves out the rest of upstream's \`pstack/\`, such as \`pstack/automations\`, \`pstack/assets\`, and \`pstack/${UPSTREAM_ADAPTER}\`. Its \`control-cli\`, \`control-ui\`, \`deslop\`, and \`verify-this\` skills come from this repository's copies in \`pstack/skills/\`, kept from the retired cursor-team-kit plugin.`,
+			`The tree leaves out the rest of upstream's \`pstack/\`, such as \`pstack/automations\`, \`pstack/assets\`, and \`pstack/${UPSTREAM_ADAPTER}\`. Its \`control-cli\`, \`control-ui\`, \`deslop\`, and \`verify-this\` skills come from this repository's \`src/skills/\`, kept from the retired cursor-team-kit plugin.`,
 		),
 	},
 ];
@@ -119,8 +166,6 @@ const TERMS = [
 ];
 const ROUTE_KEY = "Run another pstack skill";
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-
-const { values } = parseArgs({ options: { check: { type: "boolean" }, "upstream-tree": { type: "string" } } });
 
 const adapter = readFileSync(join(PSTACK, ADAPTER), "utf8");
 const upstreamAdapter = readFileSync(join(PSTACK, UPSTREAM_ADAPTER), "utf8");
@@ -162,7 +207,7 @@ for (let i = 0; i < Math.max(want.length, have.length); i++) {
 }
 
 function build(plugin) {
-	const source = join(ROOT, plugin.name);
+	const source = PSTACK;
 	const SKILLS = join(source, "skills");
 	const skills = readdirSync(SKILLS).filter((name) => existsSync(join(SKILLS, name, "SKILL.md")));
 
@@ -271,12 +316,12 @@ for (const plugin of PLUGINS) {
 
 // Apart from the adapter, the pstack Pi tree is upstream's Claude Code tree with the host's name changed. Its manifest and
 // adapter take the Claude Code ones' places, and links to the Claude Code adapter, which the Pi tree leaves out, point at GitHub.
-if (values["upstream-tree"]) {
+{
 	const files = trees.get("pstack").files;
 	const HOST_PATHS = { ".claude-plugin/plugin.json": "package.json", [UPSTREAM_ADAPTER]: ADAPTER };
 	const upstream = new Map(
-		walk(values["upstream-tree"]).map((path) => {
-			const name = relative(values["upstream-tree"], path);
+		walk(join(SOURCE, UPSTREAM_TREE)).map((path) => {
+			const name = relative(join(SOURCE, UPSTREAM_TREE), path);
 			return [HOST_PATHS[name] ?? name, { name, ...file(path) }];
 		}),
 	);
@@ -294,7 +339,7 @@ if (values["upstream-tree"]) {
 			});
 	}
 	const unported = [...new Set([...upstream.keys(), ...files.keys()])].sort().filter((path) => {
-		if (OURS.includes(`pstack/${path}`)) return false;
+		if (OURS.includes(path)) return false;
 		const [want, have] = [upstream.get(path), files.get(path)];
 		if (!want || !have || want.executable !== have.executable) return true;
 		if (path === ADAPTER) return false;
@@ -327,6 +372,8 @@ if (values.check) {
 		writeFileSync(join(OUT, path), bytes);
 		chmodSync(join(OUT, path), executable ? 0o755 : 0o644);
 	}
+	manifest.upstream = { repository: GITHUB, commit: COMMIT };
+	writeFileSync(MANIFEST, `${JSON.stringify(manifest, null, "\t")}\n`);
 	for (const [name, { skills, wrapped }] of trees)
 		console.log(`${name}: ${skills.length} skills, ${wrapped} SKILL.md files with the adapter line`);
 }

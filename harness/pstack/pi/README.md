@@ -28,7 +28,7 @@ to update pstack, run `pi update git:github.com/just-joshn/pstack-pi-adaptor`.
 
 pi runs a skill as `/skill:<name>`, so `/poteto-mode` is `/skill:poteto-mode`. the [pi adapter](./docs/harness/pi.md) maps every other cursor name. in pi, `/skill:setup-pstack` writes your model choices to `~/.pi/agent/pstack-models.md`, and a step that needs a cursor-only feature, such as bugbot or automations, is skipped with a one-line note.
 
-pi installs a generated copy of pstack, including this readme and the guide, from [`harness/pstack/pi/`](https://github.com/just-joshn/pstack-pi-adaptor/tree/main/harness/pstack/pi) in [pstack-pi-adaptor](https://github.com/just-joshn/pstack-pi-adaptor). to change the pi copy, edit that repository's `pstack/docs/harness/pi.md` or generator, run `node scripts/generate-pstack-harness-trees.mjs` from its root, and commit the result. ci fails while the generated copy is out of date.
+pi installs a generated copy of pstack, including this readme and the guide, from [`harness/pstack/pi/`](https://github.com/just-joshn/pstack-pi-adaptor/tree/main/harness/pstack/pi) in [pstack-pi-adaptor](https://github.com/just-joshn/pstack-pi-adaptor). to change the pi copy, edit that repository's `src/` or generator, run `node scripts/generate-pstack-harness-trees.mjs` from its root, and commit the result. ci fails while the generated copy is out of date.
 
 ## get started
 

@@ -1,6 +1,6 @@
 # pstack for Pi
 
-This repository ports [cursor/plugins](https://github.com/cursor/plugins)' Claude Code adaptor for pstack to [Pi](https://pi.dev). It builds the Pi tree the way upstream builds the Claude Code tree, and it adds no code to Pi. The Pi tree also carries `control-ui`, `control-cli`, `deslop`, and `verify-this`, kept in `pstack/skills/` from the retired cursor-team-kit plugin.
+This repository ports [cursor/plugins](https://github.com/cursor/plugins)' Claude Code adaptor for pstack to [Pi](https://pi.dev). It builds the Pi tree the way upstream builds the Claude Code tree, and it adds no code to Pi. The Pi tree also carries `control-ui`, `control-cli`, `deslop`, and `verify-this`, kept in `src/skills/` from the retired cursor-team-kit plugin.
 
 ## Install
 
@@ -25,39 +25,39 @@ If Pi is already open, run `/reload`. Start with `/skill:poteto-mode` or `/skill
 | `.claude-plugin/marketplace.json` points at `harness/pstack/claude-code` | `package.json` `pi.skills` points at `harness/pstack/pi/skills` |
 | `harness/pstack/claude-code/.claude-plugin/plugin.json`, a copy of `pstack/plugin.json` | `harness/pstack/pi/package.json`, a copy of `pstack/plugin.json` |
 | `harness/pstack/claude-code/plugin.json` | `harness/pstack/pi/plugin.json` |
-| `README.md`, `LICENSE`, `agents/`, `docs/guide/`, and `skills/` from `pstack/` | The same files from `pstack/` |
+| `README.md`, `LICENSE`, `agents/`, `docs/guide/`, and `skills/` from `pstack/` | The same files from upstream's `pstack/`, downloaded when the generator runs |
 | The adapter line in 23 skills | The same line in the same 23 skills, with Pi in place of Claude Code |
 | Claude Code install and setup passages in `README.md`, `docs/guide/01-setup.md`, and `skills/poteto-help/SKILL.md` | Pi install and setup passages in the same three places |
-| `pstack/docs/harness/claude-code.md` | [`pstack/docs/harness/pi.md`](pstack/docs/harness/pi.md), beside the copied `claude-code.md`, with the same sections and Cursor rows |
+| `pstack/docs/harness/claude-code.md` | [`src/docs/harness/pi.md`](src/docs/harness/pi.md), with the same sections and Cursor rows |
 | `harness/pstack/README.md` | `harness/pstack/README.md` |
-| No cursor-team-kit skills | `control-ui`, `control-cli`, `deslop`, and `verify-this`, kept in `pstack/skills/` from the retired cursor-team-kit plugin |
-| `pstack/` | [`pstack/`](pstack/), copied by [`scripts/sync-upstream.mjs`](scripts/sync-upstream.mjs) |
+| No cursor-team-kit skills | `control-ui`, `control-cli`, `deslop`, and `verify-this`, kept in [`src/skills/`](src/skills/) from the retired cursor-team-kit plugin |
+| `pstack/` | Upstream's `pstack/`, downloaded to a temporary directory by the generator |
 | `scripts/generate-pstack-harness-trees.mjs` | [`scripts/generate-pstack-harness-trees.mjs`](scripts/generate-pstack-harness-trees.mjs) |
 | `scripts/validate-plugins.mjs` | [`scripts/validate-plugins.mjs`](scripts/validate-plugins.mjs) |
 | `.github/workflows/validate-plugins.yml` | [`.github/workflows/validate-plugins.yml`](.github/workflows/validate-plugins.yml) |
 
-`pstack/` is a copy of the same folder in cursor/plugins. The `upstream` field in `package.json` records the commit it came from. Its `ours` list names the files in `pstack/` that belong to this repository: `pstack/docs/harness/pi.md` and the four kept cursor-team-kit skills. The generator reads `pstack/`, as upstream's does. A sync, or `node scripts/sync-upstream.mjs --check`, also compares the generated pstack tree with upstream's Claude Code tree at that commit, without storing that tree. The comparison skips the files in `ours`. It fails if the trees differ in anything other than the host's name, the adapter, the three install and setup passages, and links to the Claude Code adapter. The generator also fails if the Pi adapter's headings and Cursor rows differ from the Claude Code adapter's.
+The generator downloads `pstack/` and upstream's Claude Code tree from cursor/plugins into a temporary directory. It lays [`src/`](src/) over `pstack/`, so `src/docs/harness/pi.md` sits beside upstream's `claude-code.md` and the four kept skills sit beside upstream's skills. It fails if upstream ever adds a file at a path that `src/` uses. It then generates the Pi tree, as upstream's generator generates the Claude Code tree. It also fails if the Pi tree differs from upstream's Claude Code tree in anything other than the host's name, the adapter, the three install and setup passages, links to the Claude Code adapter, and the files from `src/`, or if the Pi adapter's headings and Cursor rows differ from the Claude Code adapter's.
 
 ## Update from upstream
 
-Copy `pstack/` from a newer cursor/plugins commit and regenerate the Pi tree. The sync keeps the files listed in `upstream.ours`.
+Generate from upstream's latest `main`:
 
 ```sh
-node scripts/sync-upstream.mjs main
+npm run generate
 ```
 
-Pass a full commit SHA in place of `main` to pin a specific commit. Review the diff to `pstack/` and `harness/` together, then commit both.
+The generator records the commit it used in the `upstream` field of `package.json`. Pass `--ref <commit>` to generate from another commit. Review the diff to `harness/` and `package.json`, then commit both.
 
 ## Change the Pi tree
 
-Do not edit `harness/pstack/`, or any file in `pstack/` that `upstream.ours` does not list, by hand. Edit the files `upstream.ours` lists or the generator, then regenerate and check:
+Do not edit `harness/pstack/` by hand. Edit `src/` or the generator, then regenerate and check:
 
 ```sh
 npm ci --ignore-scripts
 npm run generate
 npm run validate
 npm test
-node scripts/sync-upstream.mjs --check
+node scripts/generate-pstack-harness-trees.mjs --check
 ```
 
-`npm run generate` and `node scripts/generate-pstack-harness-trees.mjs --check` work offline. `node scripts/sync-upstream.mjs --check` fetches the pinned commit to confirm that `pstack/` is unchanged and that the tree still matches upstream's Claude Code tree.
+`--check` downloads the commit recorded in `package.json` and fails if `harness/` differs from what that commit generates. It needs network access.
